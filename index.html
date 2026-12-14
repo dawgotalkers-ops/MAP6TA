@@ -409,7 +409,7 @@
   <div id="hud-top-left" class="hud-fadeable fixed top-3 left-3 sm:top-4 sm:left-4 z-30 flex flex-col gap-2 w-[252px] sm:w-[295px]">
     <div class="hud-glass rounded-md px-3 py-2 flex flex-col gap-2">
       <!-- Health, Stamina, Focus Row -->
-      <div class="grid grid-cols-3 gap-3">
+      <div id="hud-status-bars" class="grid grid-cols-3 gap-3">
         <!-- Pink Heart: Health -->
         <div class="flex flex-col gap-1">
           <div class="flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-white/85">
@@ -455,12 +455,14 @@
       </div>
 
       <!-- Banked Balance & Quick Action Row -->
-      <div class="flex items-center justify-between pt-1 border-t border-white/10">
+      <div id="hud-action-row" class="flex items-center justify-between pt-1 border-t border-white/10">
         <div class="flex items-center gap-1.5">
-          <span class="w-5 h-5 rounded-full flex items-center justify-center border" style="border-color: var(--vice-purple); background: rgba(168,85,247,0.18);">
-            <i data-lucide="dollar-sign" class="w-3 h-3" style="color: var(--vice-purple);"></i>
-          </span>
-          <span class="text-xs font-extrabold tracking-wide text-white">$14,850</span>
+          <div id="hud-bank-balance" class="flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-full flex items-center justify-center border" style="border-color: var(--vice-purple); background: rgba(168,85,247,0.18);">
+              <i data-lucide="dollar-sign" class="w-3 h-3" style="color: var(--vice-purple);"></i>
+            </span>
+            <span class="text-xs font-extrabold tracking-wide text-white">$14,850</span>
+          </div>
           <span id="offline-badge" class="hidden ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[9px] font-black uppercase tracking-wider text-amber-300">OFFLINE</span>
         </div>
         <div class="flex items-center gap-1">
@@ -539,6 +541,7 @@
           END ROUTE
         </button>
       </div>
+
     </div>
   </div>
 
@@ -912,10 +915,29 @@
         <div class="flex items-center justify-between gap-3">
           <div>
             <div class="font-bold text-white uppercase text-xs tracking-wider">Speeding Wanted Stars</div>
-            <div class="text-[11px] text-white/55">Going over the speed limit adds stars for effect</div>
+            <div class="text-[11px] text-white/55">Off by default — going over the speed limit adds stars for effect</div>
           </div>
-          <input id="set-speed-wanted" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
+          <input id="set-speed-wanted" type="checkbox" class="w-4 h-4 accent-pink-500 cursor-pointer" />
         </div>
+
+        <!-- Show/Hide Wanted Stars Bar -->
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">Show Wanted Stars</div>
+            <div class="text-[11px] text-white/55">Off by default — toggle on to show Wanted Bar & search zones</div>
+          </div>
+          <input id="set-show-wanted" type="checkbox" class="w-4 h-4 accent-pink-500 cursor-pointer" />
+        </div>
+
+        <!-- Show/Hide Health, Stamina, Focus & Bank Balance -->
+        <div class="flex items-center justify-between p-2.5 rounded-md bg-white/5 border border-white/10">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">Show Status Bars &amp; Cash</div>
+            <div class="text-[11px] text-white/55">Hide Health, Stamina, Focus indicators and bank balance</div>
+          </div>
+          <input id="set-show-status-hud" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
+        </div>
+
 
         <!-- Reset Draggable HUD Positions -->
         <div class="flex items-center justify-between gap-3">
@@ -1038,6 +1060,45 @@
 
         <div class="h-px bg-white/10"></div>
 
+        <!-- SAFETY SETTINGS -->
+        <div class="flex flex-col gap-2.5">
+          <div class="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300">SAFETY SETTINGS</div>
+
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="font-bold text-white uppercase text-xs tracking-wider">Auto-Reroute Off-Track</div>
+              <div class="text-[11px] text-white/55">Hands-free recalculation if you miss a turn</div>
+            </div>
+            <input id="set-auto-reroute" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
+          </div>
+
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="font-bold text-white uppercase text-xs tracking-wider">Distraction-Free Driving</div>
+              <div class="text-[11px] text-white/55">Hides Wanted Stars, POI bar & status meters</div>
+            </div>
+            <input id="set-focus-drive" type="checkbox" class="w-4 h-4 accent-pink-500 cursor-pointer" />
+          </div>
+
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="font-bold text-white uppercase text-xs tracking-wider">Driving Typing Lock</div>
+              <div class="text-[11px] text-white/55">Blocks search typing above 12 MPH (passenger override)</div>
+            </div>
+            <input id="set-drive-lock" type="checkbox" class="w-4 h-4 accent-pink-500 cursor-pointer" />
+          </div>
+
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="font-bold text-white uppercase text-xs tracking-wider">Speeding Audio Chime</div>
+              <div class="text-[11px] text-white/55">Gentle alert beep when 5+ MPH over speed limit</div>
+            </div>
+            <input id="set-speed-chime" type="checkbox" class="w-4 h-4 accent-pink-500 cursor-pointer" />
+          </div>
+        </div>
+
+        <div class="h-px bg-white/10"></div>
+
         <!-- Android / Browser GPS Turn Notifications -->
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between">
@@ -1060,6 +1121,42 @@
     </div>
   </div>
 
+  <!-- FIRST-LAUNCH BETA SAFETY NOTICE MODAL -->
+  <div id="safety-splash-modal" class="hidden fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4">
+    <div class="hud-glass rounded-xl w-full max-w-[400px] p-5 border-2 flex flex-col gap-3.5" style="border-color: var(--vice-amber);">
+      <div class="flex items-center gap-2.5">
+        <span class="w-9 h-9 rounded-full bg-amber-500/20 border border-amber-400/60 flex items-center justify-center shrink-0">
+          <i data-lucide="shield-alert" class="w-5 h-5 text-amber-300"></i>
+        </span>
+        <div>
+          <div class="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300">BETA NAVIGATION NOTICE</div>
+          <h3 class="text-base font-black uppercase tracking-wider text-white">DRIVE SAFELY</h3>
+        </div>
+      </div>
+      <div class="text-xs text-white/80 leading-relaxed space-y-2.5">
+        <p>
+          This GPS app is in <strong class="text-white">Beta</strong> and <strong class="text-amber-300">should not be relied on for everyday navigation</strong>. For daily driving, use <strong class="text-white">Google Maps</strong>, <strong class="text-white">Waze</strong>, or other trusted navigation apps on <strong class="text-white">Android</strong>, and <strong class="text-white">Apple Maps</strong> or <strong class="text-white">Google Maps</strong> on <strong class="text-white">Apple</strong> devices.
+        </p>
+        <p class="px-2.5 py-2 rounded-lg bg-white/5 border border-white/10 text-[11px] text-white/85">
+          <strong class="text-amber-300">Wanted Stars &amp; Speeding Stars are OFF by default</strong> to reduce driving distractions. You can turn them back on anytime in <strong class="text-white">Settings</strong>.
+        </p>
+        <p class="text-[11px] text-white/65">
+          Always keep your eyes on the road, mount your phone before driving, and follow real posted traffic signs and speed limits.
+        </p>
+      </div>
+      <button id="btn-accept-safety" class="w-full py-2.5 rounded-lg font-black text-xs uppercase tracking-widest text-black transition" style="background: var(--vice-teal);">
+        I UNDERSTAND — DRIVE SAFELY
+      </button>
+    </div>
+  </div>
+
+  <!-- DRIVING LOCK OVERLAY FOR SEARCH (when Moving > 12 MPH & Driving Lock Enabled) -->
+  <div id="drive-lock-banner" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-50 hud-glass rounded-lg px-4 py-2.5 border border-amber-400/60 flex items-center gap-3 max-w-[92vw]">
+    <i data-lucide="lock" class="w-4 h-4 text-amber-300 shrink-0"></i>
+    <span class="text-[11px] font-bold text-white">Driving Lock active — pull over to type.</span>
+    <button id="btn-passenger-override" class="px-2.5 py-1 rounded bg-white/15 hover:bg-white/25 text-[10px] font-black uppercase tracking-wider text-amber-200 shrink-0">I'm a Passenger</button>
+  </div>
+
   <!-- TOAST NOTIFICATION -->
   <div id="toast-box" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 opacity-0 translate-y-2 transition-all duration-250">
     <div id="toast-msg" class="hud-glass px-4 py-2 rounded-md text-xs font-bold uppercase tracking-wider text-white border-l-4" style="border-left-color: var(--vice-teal);"></div>
@@ -1077,6 +1174,7 @@
       const STORAGE_KEY_SETTINGS = 'gta6_minimap_settings_v1';
       const OFFLINE_TILE_CACHE = 'gta6-offline-tiles-v1';
       const STORAGE_KEY_HUD_POS = 'gta6_minimap_hud_pos_v1';
+      const STORAGE_KEY_SAFETY_ACK = 'gta6_minimap_safety_ack_v2';
 
       const TILE_URLS = {
         satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -1134,9 +1232,21 @@
           ttsVoiceURI: '',
           notifEnabled: true,
           liteMode: true,
-          speedingWanted: true,
+          speedingWanted: false,
           weatherMode: 'auto',
-          rainSfx: true
+          rainSfx: true,
+          showWanted: false,
+          showStatusHud: true,
+          autoReroute: true,
+          focusDrive: false,
+          driveLock: false,
+          speedChime: false
+        },
+        safety: {
+          passengerOverride: false,
+          offRouteStrikes: 0,
+          lastRerouteAt: 0,
+          lastChimeAt: 0
         },
         weather: {
           isNight: false,
@@ -1159,7 +1269,8 @@
           center: null,       // { lat, lng }
           remainingSec: 0,
           evading: false,
-          timerId: null
+          timerId: null,
+          heatPoints: 0
         },
         hudPositions: {},
         showAdultPois: false,
@@ -2031,7 +2142,7 @@
             lanes: (s.intersections && s.intersections[0] && s.intersections[0].lanes) || []
           }));
 
-          state.route = { coords, steps, totalDistM: r.distance, totalDurS: r.duration, currentStepIdx: 0, announcedStepIdx: -1 };
+          state.route = buildTrackedRoute(coords, steps, r.distance, r.duration);
           drawRouteLines();
           mainMap.fitBounds(L.latLngBounds(coords), { padding: [85, 85] });
           renderRouteUI();
@@ -2059,17 +2170,16 @@
           const bearing = computeBearing(from.lat, from.lng, to.lat, to.lng);
           const dir = headingToCardinal(bearing);
           const coords = [[from.lat, from.lng], [to.lat, to.lng]];
-          state.route = {
+          state.route = buildTrackedRoute(
             coords,
-            steps: [
+            [
               { instruction: `Head ${dir} toward ${to.name.split(',')[0]}`, street: to.name.split(',')[0], distance: dist, duration: dist / 14, maneuverType: 'depart', modifier: 'straight', location: [from.lat, from.lng], lanes: [] },
               { instruction: `Arrive at ${to.name.split(',')[0]}`, street: to.name.split(',')[0], distance: 0, duration: 0, maneuverType: 'arrive', modifier: 'straight', location: [to.lat, to.lng], lanes: [] }
             ],
-            totalDistM: dist,
-            totalDurS: dist / 14,
-            currentStepIdx: 0,
-            announcedStepIdx: 0
-          };
+            dist,
+            dist / 14
+          );
+          state.route.announcedStepIdx = 0;
           drawRouteLines();
           mainMap.fitBounds(L.latLngBounds(coords), { padding: [85, 85] });
           renderRouteUI();
@@ -2121,41 +2231,98 @@
 
       function syncLiveGpsUiVisibility() {
         const isLive = !!state.userPos.isLiveGps;
-        // FULLY remove SIM DRIVE & demo buttons when real GPS is receiving data
+        // FULLY remove SIM DRIVE, speed slider & demo buttons when real GPS is receiving data
         document.getElementById('btn-sim-drive').classList.toggle('hidden', isLive);
         document.getElementById('mobile-sim-btn').classList.toggle('hidden', isLive);
       }
 
+      function buildTrackedRoute(coords, steps, totalDistM, totalDurS) {
+        const n = coords.length;
+        const cumDistFromEnd = new Float64Array(n);
+        cumDistFromEnd[n - 1] = 0;
+        for (let i = n - 2; i >= 0; i--) {
+          cumDistFromEnd[i] = cumDistFromEnd[i + 1] + haversineMeters(coords[i][0], coords[i][1], coords[i + 1][0], coords[i + 1][1]);
+        }
+        // Map each turn step monotonically to its exact vertex index on the road polyline
+        let searchFrom = 0;
+        const mappedSteps = steps.map((st, sIdx) => {
+          if (sIdx === steps.length - 1) return { ...st, coordIdx: n - 1 };
+          let bestI = searchFrom;
+          let bestD = Infinity;
+          if (st.location) {
+            for (let i = searchFrom; i < n; i++) {
+              const d = haversineMeters(coords[i][0], coords[i][1], st.location[0], st.location[1]);
+              if (d < bestD) { bestD = d; bestI = i; }
+              if (d < 8) break;
+            }
+          }
+          searchFrom = bestI;
+          return { ...st, coordIdx: bestI };
+        });
+        return {
+          coords,
+          steps: mappedSteps,
+          cumDistFromEnd,
+          totalDistM: Math.max(1, cumDistFromEnd[0] || totalDistM || 1),
+          totalDurS: Math.max(1, totalDurS || 1),
+          currentStepIdx: 0,
+          bestCoordIdx: 0,
+          announcedStepIdx: -1
+        };
+      }
+
+      function findNearestRouteCoordIdx(lat, lng) {
+        const r = state.route;
+        if (!r || !r.coords.length) return 0;
+        const coords = r.coords;
+        const n = coords.length;
+        const cur = r.bestCoordIdx || 0;
+        // Fast local window search forward/back around current index first
+        const winStart = Math.max(0, cur - 10);
+        const winEnd = Math.min(n - 1, cur + 80);
+        let bestI = cur;
+        let bestD = Infinity;
+        for (let i = winStart; i <= winEnd; i++) {
+          const d = haversineMeters(lat, lng, coords[i][0], coords[i][1]);
+          if (d < bestD) { bestD = d; bestI = i; }
+        }
+        // Fallback full scan only if user jumped far off the local window
+        if (bestD > 180) {
+          for (let i = 0; i < n; i++) {
+            const d = haversineMeters(lat, lng, coords[i][0], coords[i][1]);
+            if (d < bestD) { bestD = d; bestI = i; }
+          }
+        }
+        r.bestCoordIdx = bestI;
+        return bestI;
+      }
+
       function updateLiveRouteReadouts() {
-        if (!state.route || !state.route.steps.length) return;
-        const steps = state.route.steps;
-        const idx = Math.min(state.route.currentStepIdx, steps.length - 1);
-        const step = steps[idx];
-        const nextStep = steps[idx + 1] || step;
+        const r = state.route;
+        if (!r || !r.steps.length || !r.cumDistFromEnd) return;
+        const steps = r.steps;
+        const bestI = state.sim.running ? Math.min(r.coords.length - 1, state.sim.coordIdx || 0) : findNearestRouteCoordIdx(state.userPos.lat, state.userPos.lng);
+        r.bestCoordIdx = bestI;
 
-        // Live distance from current position to the upcoming maneuver
-        let distToTurn = step.distance;
-        if (nextStep && nextStep.location && idx < steps.length - 1) {
-          const direct = haversineMeters(state.userPos.lat, state.userPos.lng, nextStep.location[0], nextStep.location[1]);
-          distToTurn = Math.min(step.distance, direct);
-        } else if (state.destination) {
-          distToTurn = haversineMeters(state.userPos.lat, state.userPos.lng, state.destination.lat, state.destination.lng);
+        // Exact road-following remaining distance from current position to destination
+        let remDist = r.cumDistFromEnd[bestI];
+        if (state.sim.running && state.sim.segOffsetM) {
+          remDist = Math.max(0, remDist - state.sim.segOffsetM);
         }
 
-        // Pro-rate current step duration + add all remaining future steps
-        const frac = step.distance > 0 ? Math.max(0, Math.min(1, distToTurn / step.distance)) : 0;
-        let remDist = distToTurn;
-        let remDur = step.duration * frac;
-        for (let i = idx + 1; i < steps.length; i++) {
-          remDist += steps[i].distance;
-          remDur += steps[i].duration;
-        }
+        const idx = Math.min(r.currentStepIdx, steps.length - 1);
+        const nextStep = steps[idx + 1] || steps[idx];
+        const nextCoordI = Math.min(r.coords.length - 1, (nextStep && Number.isFinite(nextStep.coordIdx)) ? nextStep.coordIdx : r.coords.length - 1);
 
-        // If moving fast/slow, blend live speed into ETA for realism when close
+        // Exact road-following distance to the next turn (guaranteed non-negative & monotonic)
+        let distToTurn = Math.max(0, remDist - r.cumDistFromEnd[nextCoordI]);
+        if (idx >= steps.length - 1) distToTurn = remDist;
+
+        // Exact proportional ETA based on remaining road distance
+        let remDur = (remDist / r.totalDistM) * r.totalDurS;
         if (state.userPos.speedMph >= 5 && remDist > 0) {
           const liveMps = state.userPos.speedMph * 0.44704;
-          const speedBasedSec = remDist / liveMps;
-          remDur = (remDur * 0.65) + (speedBasedSec * 0.35);
+          remDur = (remDur * 0.7) + ((remDist / liveMps) * 0.3);
         }
 
         const distStr = formatDistance(remDist);
@@ -2329,14 +2496,42 @@
       function checkRouteStepProgress(lat, lng) {
         if (!state.route) return;
         updateLiveRouteReadouts();
+
+        // Hands-free Automatic Off-Route Rerouting (only during live GPS when online)
+        if (state.settings.autoReroute && state.userPos.isLiveGps && navigator.onLine && state.destination && state.route.coords.length) {
+          const nearestPt = state.route.coords[state.route.bestCoordIdx || 0];
+          if (nearestPt) {
+            const offDist = haversineMeters(lat, lng, nearestPt[0], nearestPt[1]);
+            if (offDist > 75) {
+              state.safety.offRouteStrikes += 1;
+              const now = Date.now();
+              if (state.safety.offRouteStrikes >= 2 && (now - state.safety.lastRerouteAt > 12000)) {
+                state.safety.offRouteStrikes = 0;
+                state.safety.lastRerouteAt = now;
+                speakText('Off route. Rerouting.');
+                showToast('Off route — recalculating hands-free...', 'var(--vice-amber)');
+                calculateRoute();
+                return;
+              }
+            } else {
+              state.safety.offRouteStrikes = 0;
+            }
+          }
+        }
         const steps = state.route.steps;
         const idx = state.route.currentStepIdx;
         if (idx >= steps.length - 1) return;
         const nextStep = steps[idx + 1];
-        if (!nextStep || !nextStep.location) return;
-        const d = haversineMeters(lat, lng, nextStep.location[0], nextStep.location[1]);
-        if (d < 45) {
-          state.route.currentStepIdx = idx + 1;
+        if (!nextStep) return;
+        const d = nextStep.location ? haversineMeters(lat, lng, nextStep.location[0], nextStep.location[1]) : Infinity;
+        const passedVertex = Number.isFinite(nextStep.coordIdx) && (state.route.bestCoordIdx >= nextStep.coordIdx);
+        if (d < 55 || passedVertex) {
+          // Catch up across any closely-spaced passed steps cleanly
+          let newIdx = idx + 1;
+          while (newIdx < steps.length - 1 && Number.isFinite(steps[newIdx + 1].coordIdx) && state.route.bestCoordIdx >= steps[newIdx + 1].coordIdx) {
+            newIdx++;
+          }
+          state.route.currentStepIdx = newIdx;
           if (nextStep.street) {
             state.currentStreet = nextStep.street.toUpperCase();
             document.getElementById('current-street-name').textContent = state.currentStreet;
@@ -2383,8 +2578,8 @@
         state.sim.timerId = setInterval(() => {
           if (!state.sim.running || !state.route || state.userPos.isLiveGps) { stopSimDrive(); return; }
 
-          // Smooth acceleration up to target cruise speed (respects road speed limit cleanly)
-          const targetMph = Math.min(state.speedLimitMph || 40, 42);
+          // Smooth realistic cruise speed matching the road speed limit
+          const targetMph = Math.min(state.speedLimitMph || 45, 45);
           state.sim.curSpeedMph = Math.min(targetMph, state.sim.curSpeedMph + 3.5);
           const stepMeters = (state.sim.curSpeedMph * 0.44704) * dtSec;
 
@@ -2505,6 +2700,7 @@
           state.pursuit.center = null;
           state.pursuit.remainingSec = 0;
           state.pursuit.evading = false;
+          state.pursuit.heatPoints = 0;
           if (state.pursuit.timerId) { clearInterval(state.pursuit.timerId); state.pursuit.timerId = null; }
           clearSearchZoneCircles();
         } else {
@@ -2563,6 +2759,20 @@
               renderWantedStars();
             }
             state.pursuit.remainingSec = stage.escapeSec;
+
+            // Gradually climb 1 star at a time the longer you keep speeding
+            if (stillSpeeding && state.wantedIdx < 6) {
+              const over = state.userPos.speedMph - state.speedLimitMph;
+              const rate = over >= 120 ? 2.6 : over >= 60 ? 2.0 : over >= 25 ? 1.5 : 1.0;
+              state.pursuit.heatPoints += rate;
+              state.pursuit.center = { lat: state.userPos.lat, lng: state.userPos.lng };
+              drawSearchZoneCircles();
+              if (state.pursuit.heatPoints >= 8) {
+                state.pursuit.heatPoints = 0;
+                setWantedLevel(state.wantedIdx + 1, true);
+                return;
+              }
+            }
           }
           updateWantedTimerUI();
         }, 1000);
@@ -2638,7 +2848,7 @@
         const isMetric = state.settings.units === 'metric';
         const val = isMetric ? Math.round(state.userPos.speedMph * 1.60934) : Math.round(state.userPos.speedMph);
         const limitDisp = isMetric ? Math.round((state.speedLimitMph * 1.60934) / 5) * 5 : Math.round(state.speedLimitMph);
-        document.getElementById('speed-val').textContent = String(val);
+        document.getElementById('speed-val').textContent = val.toLocaleString('en-US');
         document.getElementById('speed-unit').textContent = isMetric ? 'KM/H' : 'MPH';
         document.getElementById('speed-limit-val').textContent = String(limitDisp);
 
@@ -2646,28 +2856,19 @@
         const sign = document.getElementById('speed-limit-btn');
         const speedEl = document.getElementById('speed-val');
         const isSpeeding = overMph >= 1;
+        if (state.settings.speedChime && overMph >= 5) {
+          playSpeedWarningChime();
+        }
+        updateDrivingLockState();
         sign.classList.toggle('speeding', isSpeeding);
         speedEl.style.color = isSpeeding ? '#f87171' : '#ffffff';
 
-        // Speeding adds GTA 6 Wanted Stars for effect (triggers at +1 MPH over limit, up to 6 stars)
-        if (state.settings.speedingWanted && isSpeeding) {
-          let targetStars = 1;
-          if (overMph >= 45) targetStars = 6;
-          else if (overMph >= 35) targetStars = 5;
-          else if (overMph >= 25) targetStars = 4;
-          else if (overMph >= 15) targetStars = 3;
-          else if (overMph >= 8) targetStars = 2;
-
+        // Speeding triggers 1 star at +1 MPH over limit; additional stars climb gradually over time
+        if (state.settings.showWanted && state.settings.speedingWanted && isSpeeding) {
           state.speedWantedActive = true;
-          if (targetStars > state.wantedIdx) {
-            setWantedLevel(targetStars, true);
-          } else if (state.wantedIdx > 0 && state.wantedIdx < 6) {
-            // Still speeding re-centers search zone and resets escape timer
-            state.pursuit.center = { lat: state.userPos.lat, lng: state.userPos.lng };
-            state.pursuit.remainingSec = WANTED_STAGES[state.wantedIdx].escapeSec;
-            state.pursuit.evading = false;
-            drawSearchZoneCircles();
-            updateWantedTimerUI();
+          if (state.wantedIdx === 0) {
+            state.pursuit.heatPoints = 0;
+            setWantedLevel(1, true);
           }
         }
       }
@@ -2757,6 +2958,55 @@
         el.addEventListener('pointercancel', endDrag);
       }
 
+      function playSpeedWarningChime() {
+        const now = Date.now();
+        if (now - state.safety.lastChimeAt < 10000) return;
+        state.safety.lastChimeAt = now;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        try {
+          if (!state.weather.audioCtx) state.weather.audioCtx = new AudioCtx();
+          const ctx = state.weather.audioCtx;
+          if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+          [0, 0.16].forEach((delay, idx) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = idx === 0 ? 740 : 880;
+            g.gain.setValueAtTime(0.08, ctx.currentTime + delay);
+            g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.13);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(ctx.currentTime + delay);
+            osc.stop(ctx.currentTime + delay + 0.14);
+          });
+        } catch (e) {}
+      }
+
+      function updateDrivingLockState() {
+        const locked = !!(state.settings.driveLock && !state.safety.passengerOverride && state.userPos.speedMph >= 12);
+        const searchIn = document.getElementById('search-input');
+        const searchBtn = document.getElementById('btn-search-go');
+        const banner = document.getElementById('drive-lock-banner');
+        if (searchIn) {
+          searchIn.disabled = locked;
+          searchIn.placeholder = locked ? 'Driving Lock active (pull over)...' : 'Search street, city, landmark...';
+        }
+        if (searchBtn) searchBtn.disabled = locked;
+        if (banner) {
+          const drawerOpen = !document.getElementById('dest-drawer').classList.contains('-translate-x-full');
+          banner.classList.toggle('hidden', !(locked && drawerOpen));
+        }
+      }
+
+      function showSafetySplashIfNeeded() {
+        let ack = false;
+        try { ack = localStorage.getItem(STORAGE_KEY_SAFETY_ACK) === '1'; } catch (e) {}
+        if (!ack) {
+          document.getElementById('safety-splash-modal').classList.remove('hidden');
+        }
+      }
+
       function resetHudWidgetPositions() {
         state.hudPositions = {};
         saveHudPositions();
@@ -2820,6 +3070,28 @@
         document.getElementById('set-lite-mode').checked = !!state.settings.liteMode;
         document.getElementById('set-speed-wanted').checked = !!state.settings.speedingWanted;
         document.getElementById('set-rain-sfx').checked = !!state.settings.rainSfx;
+        const focus = !!state.settings.focusDrive;
+        document.getElementById('set-show-wanted').checked = !!state.settings.showWanted;
+        document.getElementById('set-show-status-hud').checked = state.settings.showStatusHud !== false;
+        document.getElementById('set-auto-reroute').checked = !!state.settings.autoReroute;
+        document.getElementById('set-focus-drive').checked = focus;
+        document.getElementById('set-drive-lock').checked = !!state.settings.driveLock;
+        document.getElementById('set-speed-chime').checked = !!state.settings.speedChime;
+
+        document.getElementById('widget-wanted').classList.toggle('hidden', focus || !state.settings.showWanted);
+        document.getElementById('poi-quick-bar').classList.toggle('hidden', focus);
+        const hideStatusHud = focus || state.settings.showStatusHud === false;
+        const barsEl = document.getElementById('hud-status-bars');
+        const bankEl = document.getElementById('hud-bank-balance');
+        const actionRowEl = document.getElementById('hud-action-row');
+        if (barsEl) barsEl.classList.toggle('hidden', hideStatusHud);
+        if (bankEl) bankEl.classList.toggle('hidden', hideStatusHud);
+        if (actionRowEl) {
+          actionRowEl.classList.toggle('border-t', !hideStatusHud);
+          actionRowEl.classList.toggle('pt-1', !hideStatusHud);
+        }
+        updateDrivingLockState();
+        syncLiveGpsUiVisibility();
         applyWeatherAndTimeVisuals();
         document.getElementById('set-minimap-mode').value = state.settings.mode;
         document.getElementById('set-map-style').value = state.settings.mapStyle;
@@ -3099,8 +3371,8 @@
       // =========================================================================
       // 12. DRAWERS, MODALS & EVENT LISTENERS
       // =========================================================================
-      function openDestDrawer() { document.getElementById('dest-drawer').classList.remove('-translate-x-full'); triggerHudActivity(); updateOfflineCacheCount(); }
-      function closeDestDrawer() { document.getElementById('dest-drawer').classList.add('-translate-x-full'); }
+      function openDestDrawer() { document.getElementById('dest-drawer').classList.remove('-translate-x-full'); triggerHudActivity(); updateOfflineCacheCount(); updateDrivingLockState(); }
+      function closeDestDrawer() { document.getElementById('dest-drawer').classList.add('-translate-x-full'); updateDrivingLockState(); }
       function openSettingsModal() { document.getElementById('settings-modal').classList.remove('hidden'); triggerHudActivity(); }
       function closeSettingsModal() { document.getElementById('settings-modal').classList.add('hidden'); }
 
@@ -3228,6 +3500,41 @@
           saveSettingsStorage();
           applyWeatherAndTimeVisuals();
         });
+        document.getElementById('set-show-wanted').addEventListener('change', (e) => {
+          state.settings.showWanted = e.target.checked;
+          if (!e.target.checked && state.wantedIdx > 0) setWantedLevel(0, false);
+          saveSettingsStorage();
+          applySettingsUI();
+        });
+        document.getElementById('set-show-status-hud').addEventListener('change', (e) => {
+          state.settings.showStatusHud = e.target.checked;
+          saveSettingsStorage();
+          applySettingsUI();
+        });
+        document.getElementById('set-auto-reroute').addEventListener('change', (e) => { state.settings.autoReroute = e.target.checked; saveSettingsStorage(); });
+        document.getElementById('set-focus-drive').addEventListener('change', (e) => {
+          state.settings.focusDrive = e.target.checked;
+          if (e.target.checked && state.wantedIdx > 0) setWantedLevel(0, false);
+          saveSettingsStorage();
+          applySettingsUI();
+          showToast(e.target.checked ? 'Distraction-Free Driving ON' : 'Full GTA VI HUD restored', 'var(--vice-teal)');
+        });
+        document.getElementById('set-drive-lock').addEventListener('change', (e) => {
+          state.settings.driveLock = e.target.checked;
+          if (!e.target.checked) state.safety.passengerOverride = false;
+          saveSettingsStorage();
+          updateDrivingLockState();
+        });
+        document.getElementById('set-speed-chime').addEventListener('change', (e) => { state.settings.speedChime = e.target.checked; saveSettingsStorage(); });
+        document.getElementById('btn-accept-safety').addEventListener('click', () => {
+          try { localStorage.setItem(STORAGE_KEY_SAFETY_ACK, '1'); } catch (e) {}
+          document.getElementById('safety-splash-modal').classList.add('hidden');
+        });
+        document.getElementById('btn-passenger-override').addEventListener('click', () => {
+          state.safety.passengerOverride = true;
+          updateDrivingLockState();
+          showToast('Passenger override active for this session', 'var(--vice-teal)');
+        });
         // Resume Web Audio rain SFX on first user gesture if raining
         document.addEventListener('pointerdown', () => {
           if (state.weather.isRaining && state.settings.rainSfx) {
@@ -3310,6 +3617,7 @@
         initTwoFingerTiltGesture();
         lucide.createIcons();
         fetchLiveWeather(state.userPos.lat, state.userPos.lng, true);
+        showSafetySplashIfNeeded();
         startLiveGps();
         if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
           navigator.serviceWorker.register('./sw.js').then((reg) => {
