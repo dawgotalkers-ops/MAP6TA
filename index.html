@@ -4,9 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>GTA VI — Leonida GPS & Minimap HUD</title>
-  <meta name="theme-color" content="#07080f" />
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -3749,11 +3746,6 @@
         fetchLiveWeather(state.userPos.lat, state.userPos.lng, true);
         showSafetySplashIfNeeded();
         startLiveGps();
-        if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
-          navigator.serviceWorker.register('./sw.js').then((reg) => {
-            state.swReg = reg;
-          }).catch(() => {});
-        }
       });
     })();
   </script>
