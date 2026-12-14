@@ -69,14 +69,64 @@
       user-select: none;
     }
 
-    /* Full-screen background map */
-    #main-map {
+    /* Full-screen 2D / 3D Satellite Perspective Stage */
+    #main-map-stage {
       position: fixed;
       inset: 0;
       width: 100vw;
       height: 100vh;
       z-index: 1;
+      overflow: hidden;
+      perspective: 950px;
+      background: #070912;
+    }
+
+    #main-map {
+      position: absolute;
+      inset: -18%;
+      width: 136%;
+      height: 136%;
       background: #090b12;
+      transform-origin: 50% 62%;
+      transition: transform 0.22s ease-out;
+      will-change: transform;
+    }
+
+    body.sat-enhanced #main-map .leaflet-tile-pane,
+    body.sat-enhanced #minimap-map .leaflet-tile-pane {
+      filter: contrast(1.07) saturate(1.14) brightness(0.97);
+    }
+
+    /* Night Mode Map Darkening (when dark out) */
+    body.night-mode #main-map .leaflet-tile-pane,
+    body.night-mode #minimap-map .leaflet-tile-pane {
+      filter: brightness(0.42) contrast(1.22) saturate(0.82) hue-rotate(8deg);
+    }
+
+    body.night-mode #horizon-haze {
+      background: linear-gradient(180deg, rgba(2, 4, 14, 0.96) 0%, rgba(10, 12, 32, 0.55) 52%, transparent 100%);
+    }
+
+    #rain-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    #horizon-haze {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 28vh;
+      pointer-events: none;
+      z-index: 3;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      background: linear-gradient(180deg, rgba(8, 10, 22, 0.88) 0%, rgba(25, 14, 42, 0.34) 48%, transparent 100%);
     }
 
     .leaflet-container {
@@ -322,8 +372,12 @@
 </head>
 <body data-color-preset="default">
 
-  <!-- Full-Screen Interactive Map -->
-  <div id="main-map"></div>
+  <!-- Full-Screen 2D / 3D Interactive Satellite Map -->
+  <div id="main-map-stage">
+    <div id="main-map"></div>
+  </div>
+  <div id="horizon-haze"></div>
+  <canvas id="rain-canvas" class="hidden"></canvas>
   <!-- 6-Star Full-Map Red Lockdown Tint -->
   <div id="six-star-lockdown-overlay" class="hidden fixed inset-0 pointer-events-none z-[4]" style="background: rgba(220, 38, 38, 0.28); box-shadow: inset 0 0 90px rgba(220, 38, 38, 0.72);"></div>
 
@@ -567,12 +621,12 @@
       <span class="drag-handle text-white/35 hover:text-white/75 flex items-center" title="Drag to move Speedometer">
         <i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i>
       </span>
-      <!-- Speed Limit Indicator Sign (click to cycle limit for testing) -->
-      <button id="speed-limit-btn" type="button" title="Road Speed Limit (Tap to adjust)" class="speed-limit-sign shrink-0">
+      <!-- Speed Limit Indicator Sign (real road speed limit) -->
+      <div id="speed-limit-btn" title="Road Speed Limit" class="speed-limit-sign shrink-0">
         <span class="text-[6px] font-black tracking-tighter uppercase">SPEED</span>
         <span class="text-[6px] font-black tracking-tighter uppercase">LIMIT</span>
         <span id="speed-limit-val" class="text-[15px] font-black tracking-tight mt-0.5">45</span>
-      </button>
+      </div>
       <div class="text-right min-w-[54px]">
         <div class="flex items-baseline justify-end gap-1">
           <span id="speed-val" class="text-xl sm:text-2xl font-black leading-none tracking-tight text-white">0</span>
@@ -663,6 +717,24 @@
           GRANT-VALKARIA, FL
         </div>
       </div>
+    </div>
+
+    <!-- Weather / Time Pill + 2D / 3D Satellite Tilt Up & Down Controls -->
+    <div class="flex items-center gap-1">
+      <div id="btn-weather-pill" title="Live Weather & Time" class="hud-glass px-2 py-1 rounded text-[10px] font-extrabold uppercase tracking-wider text-white/90 flex items-center gap-1">
+        <i id="weather-pill-icon" data-lucide="moon" class="w-3 h-3" style="color: var(--vice-teal);"></i>
+        <span id="weather-pill-text">NIGHT</span>
+      </div>
+      <button id="btn-toggle-3d" title="Toggle 2D / 3D Satellite View" class="hud-glass px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-widest text-white hover:bg-white/15 transition flex items-center gap-1">
+        <span id="view-dim-label" style="color: var(--vice-teal);">3D</span>
+        <span id="tilt-deg-label" class="text-white/65">35°</span>
+      </button>
+      <button id="btn-tilt-up" title="Tilt Camera Up (More 3D Horizon)" class="hud-glass p-1.5 rounded text-white/85 hover:text-white hover:bg-white/15 transition">
+        <i data-lucide="chevron-up" class="w-3.5 h-3.5" style="color: var(--vice-pink);"></i>
+      </button>
+      <button id="btn-tilt-down" title="Tilt Camera Down (Flatter 2D)" class="hud-glass p-1.5 rounded text-white/85 hover:text-white hover:bg-white/15 transition">
+        <i data-lucide="chevron-down" class="w-3.5 h-3.5" style="color: var(--vice-teal);"></i>
+      </button>
     </div>
 
     <!-- D-Pad Down & Mode Quick Pill -->
@@ -905,13 +977,26 @@
           </select>
         </div>
 
-        <!-- 3D Tilt -->
+        <!-- 3D Tilt & Pitch Slider -->
         <div class="flex items-center justify-between gap-3">
           <div>
-            <div class="font-bold text-white uppercase text-xs tracking-wider">3D Perspective Tilt</div>
-            <div class="text-[11px] text-white/55">Angled driving radar view</div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">3D Satellite Mode</div>
+            <div class="text-[11px] text-white/55">Switch between flat 2D & tilted 3D satellite</div>
           </div>
           <input id="set-tilt-3d" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-xs font-semibold text-white/75">3D Tilt Angle (<span id="set-tilt-deg-val">35</span>°)</span>
+          <input id="set-tilt-angle" type="range" min="0" max="58" step="2" value="35" class="w-40 accent-pink-500" />
+        </div>
+
+
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">Rain Sound Effects</div>
+            <div class="text-[11px] text-white/55">Ambient rain audio when raining</div>
+          </div>
+          <input id="set-rain-sfx" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
         </div>
 
         <!-- Units -->
@@ -996,6 +1081,7 @@
       const TILE_URLS = {
         satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
         roads: 'https://services.arcgisonline.com/arcgis/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+        places: 'https://services.arcgisonline.com/arcgis/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
         darkBase: 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
         darkLabels: 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
       };
@@ -1041,13 +1127,28 @@
           size: 'default',
           colorPreset: 'default',
           tilt3d: true,
+          tiltAngle: 34,
           units: 'imperial',
           ttsEnabled: true,
           ttsRate: 1.0,
           ttsVoiceURI: '',
           notifEnabled: true,
           liteMode: true,
-          speedingWanted: true
+          speedingWanted: true,
+          weatherMode: 'auto',
+          rainSfx: true
+        },
+        weather: {
+          isNight: false,
+          isRaining: false,
+          tempF: null,
+          label: 'CLEAR',
+          lastFetchAt: 0,
+          rainAnimId: null,
+          rainDrops: [],
+          audioCtx: null,
+          rainGain: null,
+          rainRunning: false
         },
         speedLimitMph: 45,
         lastSpeedLimitPos: null,
@@ -1178,12 +1279,14 @@
       function formatDistance(meters) {
         if (!Number.isFinite(meters) || meters < 0) return '0 FT';
         if (state.settings.units === 'metric') {
-          if (meters < 1000) return Math.round(meters / 10) * 10 + ' M';
-          return (meters / 1000).toFixed(1) + ' KM';
+          if (meters < 1000) return (Math.round(meters / 10) * 10).toLocaleString('en-US') + ' M';
+          const km = meters / 1000;
+          return km.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' KM';
         }
         const feet = meters * 3.28084;
-        if (feet < 1000) return Math.max(50, Math.round(feet / 50) * 50) + ' FT';
-        return (meters / 1609.344).toFixed(1) + ' MI';
+        if (feet < 1000) return Math.max(50, Math.round(feet / 50) * 50).toLocaleString('en-US') + ' FT';
+        const miles = meters / 1609.344;
+        return miles.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MI';
       }
 
       function formatDistanceSpoken(meters) {
@@ -1471,13 +1574,37 @@
       // 6. MAP INITIALIZATION (Budget-Friendly Canvas Leaflet Dual Sync)
       // =========================================================================
       function createPlayerIcon(headingDeg) {
+        const headlights = state.weather.isNight ? `
+          <svg width="110" height="110" viewBox="0 0 110 110" fill="none" style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none; overflow:visible;">
+            <defs>
+              <linearGradient id="hlBeamL" x1="48" y1="54" x2="32" y2="4" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.88"/>
+                <stop offset="55%" stop-color="#fde68a" stop-opacity="0.32"/>
+                <stop offset="100%" stop-color="#fde68a" stop-opacity="0"/>
+              </linearGradient>
+              <linearGradient id="hlBeamR" x1="62" y1="54" x2="78" y2="4" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.88"/>
+                <stop offset="55%" stop-color="#fde68a" stop-opacity="0.32"/>
+                <stop offset="100%" stop-color="#fde68a" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <!-- Left Headlight Cone -->
+            <polygon points="49,51 24,5 50,9 53,51" fill="url(#hlBeamL)"/>
+            <!-- Right Headlight Cone -->
+            <polygon points="57,51 60,9 86,5 61,51" fill="url(#hlBeamR)"/>
+            <!-- Headlight Bulbs -->
+            <circle cx="50.5" cy="51" r="2.1" fill="#ffffff"/>
+            <circle cx="59.5" cy="51" r="2.1" fill="#ffffff"/>
+          </svg>
+        ` : '';
         return L.divIcon({
           className: 'gta-player-marker',
           iconSize: [28, 28],
           iconAnchor: [14, 14],
           html: `
-            <div style="transform: rotate(${headingDeg || 0}deg); width: 26px; height: 26px; display:flex; align-items:center; justify-content:center;">
-              <svg width="24" height="24" viewBox="0 0 28 28" fill="none">
+            <div style="position:relative; transform: rotate(${headingDeg || 0}deg); width: 28px; height: 28px; display:flex; align-items:center; justify-content:center;">
+              ${headlights}
+              <svg width="24" height="24" viewBox="0 0 28 28" fill="none" style="position:relative; z-index:2;">
                 <polygon points="14,2 25,24 14,19 3,24" fill="#ffffff" stroke="#05070e" stroke-width="2.2" stroke-linejoin="round"/>
                 <polygon points="14,6 20,21 14,17.5 8,21" fill="var(--vice-teal)"/>
               </svg>
@@ -1539,7 +1666,8 @@
         const tileOpts = { maxZoom: 19, keepBuffer: 1, updateWhenIdle: true };
         mainLayers = {
           sat: L.tileLayer(TILE_URLS.satellite, { ...tileOpts, attribution: 'Esri Satellite' }),
-          roads: L.tileLayer(TILE_URLS.roads, { ...tileOpts, opacity: 0.75 }),
+          roads: L.tileLayer(TILE_URLS.roads, { ...tileOpts, opacity: 0.78 }),
+          places: L.tileLayer(TILE_URLS.places, { ...tileOpts, opacity: 0.85 }),
           dark: L.tileLayer(TILE_URLS.darkBase, { ...tileOpts, maxZoom: 16, attribution: 'Esri Dark Canvas' }),
           darkLabels: L.tileLayer(TILE_URLS.darkLabels, { ...tileOpts, maxZoom: 16 })
         };
@@ -1588,12 +1716,20 @@
 
       function applyMapStyle() {
         const isSat = state.settings.mapStyle === 'satellite';
+        document.body.classList.toggle('sat-enhanced', isSat);
         [ [mainMap, mainLayers], [miniMap, miniLayers] ].forEach(([m, l]) => {
           Object.values(l).forEach(layer => { if (m.hasLayer(layer)) m.removeLayer(layer); });
-          if (isSat) { l.sat.addTo(m); l.roads.addTo(m); }
-          else { l.dark.addTo(m); l.darkLabels.addTo(m); }
+          if (isSat) {
+            l.sat.addTo(m);
+            l.roads.addTo(m);
+            if (l.places) l.places.addTo(m);
+          } else {
+            l.dark.addTo(m);
+            l.darkLabels.addTo(m);
+          }
         });
-        document.getElementById('minimap-mode-tag').textContent = isSat ? 'SAT' : 'DARK';
+        const dimTag = (state.settings.tilt3d && (state.settings.tiltAngle || 0) > 0) ? '3D' : '2D';
+        document.getElementById('minimap-mode-tag').textContent = isSat ? `${dimTag} SAT` : `${dimTag} DARK`;
       }
 
       function updatePlayerMarkers(panMain) {
@@ -1990,6 +2126,49 @@
         document.getElementById('mobile-sim-btn').classList.toggle('hidden', isLive);
       }
 
+      function updateLiveRouteReadouts() {
+        if (!state.route || !state.route.steps.length) return;
+        const steps = state.route.steps;
+        const idx = Math.min(state.route.currentStepIdx, steps.length - 1);
+        const step = steps[idx];
+        const nextStep = steps[idx + 1] || step;
+
+        // Live distance from current position to the upcoming maneuver
+        let distToTurn = step.distance;
+        if (nextStep && nextStep.location && idx < steps.length - 1) {
+          const direct = haversineMeters(state.userPos.lat, state.userPos.lng, nextStep.location[0], nextStep.location[1]);
+          distToTurn = Math.min(step.distance, direct);
+        } else if (state.destination) {
+          distToTurn = haversineMeters(state.userPos.lat, state.userPos.lng, state.destination.lat, state.destination.lng);
+        }
+
+        // Pro-rate current step duration + add all remaining future steps
+        const frac = step.distance > 0 ? Math.max(0, Math.min(1, distToTurn / step.distance)) : 0;
+        let remDist = distToTurn;
+        let remDur = step.duration * frac;
+        for (let i = idx + 1; i < steps.length; i++) {
+          remDist += steps[i].distance;
+          remDur += steps[i].duration;
+        }
+
+        // If moving fast/slow, blend live speed into ETA for realism when close
+        if (state.userPos.speedMph >= 5 && remDist > 0) {
+          const liveMps = state.userPos.speedMph * 0.44704;
+          const speedBasedSec = remDist / liveMps;
+          remDur = (remDur * 0.65) + (speedBasedSec * 0.35);
+        }
+
+        const distStr = formatDistance(remDist);
+        const turnDistStr = formatDistance(distToTurn);
+        const etaStr = formatDuration(remDur);
+
+        document.getElementById('minimap-dist-text').textContent = distStr;
+        document.getElementById('compass-wp-badge').textContent = `WP ${distStr}`;
+        document.getElementById('route-eta').textContent = `${etaStr} (${distStr})`;
+        document.getElementById('turn-distance').textContent = turnDistStr;
+        document.getElementById('mobile-turn-text').textContent = `${turnDistStr} • ${nextStep.instruction.toUpperCase()}`;
+      }
+
       function renderRouteUI() {
         const banner = document.getElementById('active-route-banner');
         const idleHint = document.getElementById('idle-route-hint');
@@ -2025,18 +2204,8 @@
         const step = state.route.steps[idx];
         const nextStep = state.route.steps[idx + 1] || step;
 
-        let remDist = 0, remDur = 0;
-        for (let i = idx; i < state.route.steps.length; i++) {
-          remDist += state.route.steps[i].distance;
-          remDur += state.route.steps[i].duration;
-        }
-        const distStr = formatDistance(remDist);
-        document.getElementById('minimap-dist-text').textContent = distStr;
-        document.getElementById('compass-wp-badge').textContent = `WP ${distStr}`;
-        document.getElementById('route-eta').textContent = `${formatDuration(remDur)} (${distStr})`;
-        document.getElementById('turn-distance').textContent = formatDistance(step.distance);
         document.getElementById('turn-instruction').textContent = nextStep.instruction.toUpperCase();
-        document.getElementById('mobile-turn-text').textContent = `${formatDistance(step.distance)} • ${nextStep.instruction.toUpperCase()}`;
+        updateLiveRouteReadouts();
 
         document.getElementById('turn-icon').setAttribute('data-lucide', maneuverIconName(nextStep.maneuverType, nextStep.modifier));
 
@@ -2143,6 +2312,7 @@
             updatePlayerMarkers(true);
             updateCurrentStreetFromPos(latitude, longitude, !firstLock);
             fetchRoadSpeedLimit(latitude, longitude);
+            fetchLiveWeather(latitude, longitude, false);
             checkRouteStepProgress(latitude, longitude);
           },
           () => {
@@ -2158,6 +2328,7 @@
 
       function checkRouteStepProgress(lat, lng) {
         if (!state.route) return;
+        updateLiveRouteReadouts();
         const steps = state.route.steps;
         const idx = state.route.currentStepIdx;
         if (idx >= steps.length - 1) return;
@@ -2197,36 +2368,78 @@
         }
         state.sim.running = true;
         state.sim.coordIdx = 0;
+        state.sim.segOffsetM = 0;
+        state.sim.curSpeedMph = 0;
         document.getElementById('sim-btn-text').textContent = 'STOP SIM';
         document.getElementById('mobile-sim-btn').textContent = 'STOP';
         document.getElementById('gps-status-text').textContent = 'SIM DRIVE';
         document.getElementById('gps-status-text').style.color = 'var(--vice-pink)';
 
         const coords = state.route.coords;
+        const tickMs = 120;
+        const dtSec = tickMs / 1000;
         if (state.sim.timerId) clearInterval(state.sim.timerId);
+
         state.sim.timerId = setInterval(() => {
           if (!state.sim.running || !state.route || state.userPos.isLiveGps) { stopSimDrive(); return; }
-          const i = state.sim.coordIdx;
-          if (i >= coords.length - 1) {
+
+          // Smooth acceleration up to target cruise speed (respects road speed limit cleanly)
+          const targetMph = Math.min(state.speedLimitMph || 40, 42);
+          state.sim.curSpeedMph = Math.min(targetMph, state.sim.curSpeedMph + 3.5);
+          const stepMeters = (state.sim.curSpeedMph * 0.44704) * dtSec;
+
+          let rem = stepMeters;
+          let idx = state.sim.coordIdx;
+          let offset = state.sim.segOffsetM || 0;
+
+          // Walk smoothly segment-by-segment along the exact road polyline (never skips turns)
+          while (rem > 0 && idx < coords.length - 1) {
+            const p1 = coords[idx];
+            const p2 = coords[idx + 1];
+            const segLen = haversineMeters(p1[0], p1[1], p2[0], p2[1]);
+            if (segLen < 0.2) { idx++; offset = 0; continue; }
+            const leftInSeg = segLen - offset;
+            if (rem < leftInSeg) {
+              offset += rem;
+              rem = 0;
+            } else {
+              rem -= leftInSeg;
+              idx++;
+              offset = 0;
+            }
+          }
+
+          if (idx >= coords.length - 1) {
+            const endPt = coords[coords.length - 1];
+            state.userPos.lat = endPt[0];
+            state.userPos.lng = endPt[1];
             state.userPos.speedMph = 0;
             updateSpeedUI();
+            updatePlayerMarkers(true);
             speakText(`You have arrived at ${state.destination ? state.destination.name.split(',')[0] : 'your destination'}.`);
             showToast('Arrived at destination!', 'var(--vice-teal)');
             stopSimDrive();
             return;
           }
-          const cur = coords[i];
-          const nxt = coords[i + 1];
-          state.userPos.lat = cur[0];
-          state.userPos.lng = cur[1];
-          state.userPos.heading = computeBearing(cur[0], cur[1], nxt[0], nxt[1]);
-          state.userPos.speedMph = 34 + Math.round(Math.sin(i * 0.4) * 9);
+
+          state.sim.coordIdx = idx;
+          state.sim.segOffsetM = offset;
+          const a = coords[idx];
+          const b = coords[idx + 1];
+          const segLen = Math.max(0.1, haversineMeters(a[0], a[1], b[0], b[1]));
+          const t = Math.min(1, offset / segLen);
+          const lat = a[0] + (b[0] - a[0]) * t;
+          const lng = a[1] + (b[1] - a[1]) * t;
+
+          state.userPos.lat = lat;
+          state.userPos.lng = lng;
+          state.userPos.heading = computeBearing(a[0], a[1], b[0], b[1]);
+          state.userPos.speedMph = state.sim.curSpeedMph;
+
           updateSpeedUI();
           updatePlayerMarkers(true);
-          checkRouteStepProgress(cur[0], cur[1]);
-          const jump = Math.max(1, Math.floor(coords.length / 95));
-          state.sim.coordIdx = Math.min(coords.length - 1, i + jump);
-        }, 350);
+          checkRouteStepProgress(lat, lng);
+        }, tickMs);
       }
 
       function stopSimDrive() {
@@ -2588,7 +2801,7 @@
         const compass = document.getElementById('compass-bar');
 
         shell.classList.toggle('size-large', state.settings.size === 'large');
-        shell.classList.toggle('tilt-3d', !!state.settings.tilt3d);
+        applyCameraTilt();
 
         if (state.settings.mode === 'compass') {
           frame.classList.add('hidden');
@@ -2606,6 +2819,8 @@
 
         document.getElementById('set-lite-mode').checked = !!state.settings.liteMode;
         document.getElementById('set-speed-wanted').checked = !!state.settings.speedingWanted;
+        document.getElementById('set-rain-sfx').checked = !!state.settings.rainSfx;
+        applyWeatherAndTimeVisuals();
         document.getElementById('set-minimap-mode').value = state.settings.mode;
         document.getElementById('set-map-style').value = state.settings.mapStyle;
         document.getElementById('set-color-preset').value = state.settings.colorPreset;
@@ -2624,6 +2839,245 @@
         setTimeout(() => { if (miniMap) miniMap.invalidateSize(); }, 250);
         scheduleAutoFade();
         lucide.createIcons();
+      }
+
+      function applyCameraTilt() {
+        const angle = state.settings.tilt3d ? Math.max(0, Math.min(58, Number(state.settings.tiltAngle) || 0)) : 0;
+        const is3D = angle > 0;
+        const mainEl = document.getElementById('main-map');
+        const miniEl = document.getElementById('minimap-map');
+        const hazeEl = document.getElementById('horizon-haze');
+
+        if (mainEl) {
+          const scale = 1 + (angle / 58) * 0.24;
+          mainEl.style.transform = is3D ? `rotateX(${angle}deg) scale(${scale.toFixed(3)})` : 'none';
+        }
+        if (miniEl) {
+          const miniAngle = Math.min(36, Math.round(angle * 0.72));
+          miniEl.style.transform = is3D ? `rotateX(${miniAngle}deg) scale(1.06)` : 'none';
+        }
+        if (hazeEl) {
+          hazeEl.style.opacity = is3D ? String(Math.min(1, angle / 42)) : '0';
+        }
+        document.getElementById('view-dim-label').textContent = is3D ? '3D' : '2D';
+        document.getElementById('tilt-deg-label').textContent = `${angle}°`;
+        document.getElementById('set-tilt-angle').value = String(angle);
+        document.getElementById('set-tilt-deg-val').textContent = String(angle);
+        document.getElementById('set-tilt-3d').checked = is3D;
+        const isSat = state.settings.mapStyle === 'satellite';
+        document.getElementById('minimap-mode-tag').textContent = isSat ? `${is3D ? '3D' : '2D'} SAT` : `${is3D ? '3D' : '2D'} DARK`;
+      }
+
+      function adjustTilt(delta) {
+        const current = state.settings.tilt3d ? (Number(state.settings.tiltAngle) || 0) : 0;
+        const next = Math.max(0, Math.min(58, current + delta));
+        state.settings.tiltAngle = next;
+        state.settings.tilt3d = next > 0;
+        saveSettingsStorage();
+        applyCameraTilt();
+      }
+
+      function initTwoFingerTiltGesture() {
+        const stage = document.getElementById('main-map-stage');
+        if (!stage) return;
+        let lastTwoFingerY = null;
+        stage.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 2) {
+            lastTwoFingerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+          }
+        }, { passive: true });
+        stage.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 2 && lastTwoFingerY !== null) {
+            const curY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+            const dy = lastTwoFingerY - curY;
+            if (Math.abs(dy) >= 6) {
+              adjustTilt(dy > 0 ? 3 : -3);
+              lastTwoFingerY = curY;
+            }
+          }
+        }, { passive: true });
+        stage.addEventListener('touchend', () => { lastTwoFingerY = null; }, { passive: true });
+      }
+
+      // =========================================================================
+      // 11B. REAL-TIME WEATHER, DAY/NIGHT HEADLIGHTS & RAIN CANVAS + WEB AUDIO SFX
+      // =========================================================================
+      function isLocalClockNight() {
+        const hr = new Date().getHours();
+        return hr < 6 || hr >= 19;
+      }
+
+      function applyWeatherAndTimeVisuals() {
+        const night = !!state.weather.isNight;
+        const rain = !!state.weather.isRaining;
+
+        const changedNight = document.body.classList.contains('night-mode') !== night;
+        state.weather.isNight = night;
+        state.weather.isRaining = rain;
+        document.body.classList.toggle('night-mode', night);
+
+        // Update player arrow icons so left/right headlights turn on/off immediately
+        if (mainPlayerMarker && miniPlayerMarker) {
+          const icon = createPlayerIcon(state.userPos.heading);
+          mainPlayerMarker.setIcon(icon);
+          miniPlayerMarker.setIcon(icon);
+        }
+
+        // Rain canvas & rain SFX
+        if (rain) {
+          startRainCanvas();
+          if (state.settings.rainSfx) startRainSfx();
+          else stopRainSfx();
+        } else {
+          stopRainCanvas();
+          stopRainSfx();
+        }
+
+        // Update Weather HUD Pill
+        const iconEl = document.getElementById('weather-pill-icon');
+        const textEl = document.getElementById('weather-pill-text');
+        if (iconEl && textEl) {
+          const ic = rain ? 'cloud-rain' : night ? 'moon' : 'sun';
+          iconEl.setAttribute('data-lucide', ic);
+          iconEl.style.color = rain ? '#38bdf8' : night ? 'var(--vice-purple)' : 'var(--vice-amber)';
+          const tempStr = Number.isFinite(state.weather.tempF) ? ` ${Math.round(state.weather.tempF)}°` : '';
+          textEl.textContent = (rain ? 'RAIN' : night ? 'NIGHT' : 'DAY') + tempStr;
+          if (changedNight || rain) lucide.createIcons();
+        }
+      }
+
+      async function fetchLiveWeather(lat, lng, force) {
+        const now = Date.now();
+        if (!force && now - state.weather.lastFetchAt < 300000) return;
+        state.weather.lastFetchAt = now;
+
+        // Instant local clock fallback first
+        state.weather.isNight = isLocalClockNight();
+        applyWeatherAndTimeVisuals();
+
+        if (!navigator.onLine) return;
+        try {
+          const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=is_day,weather_code,temperature_2m,precipitation&temperature_unit=fahrenheit`;
+          const res = await fetch(url);
+          if (!res.ok) return;
+          const data = await res.json();
+          const cur = data && data.current;
+          if (!cur) return;
+
+          state.weather.isNight = cur.is_day === 0;
+          const code = Number(cur.weather_code) || 0;
+          const precip = Number(cur.precipitation) || 0;
+          // WMO rain/drizzle/storm codes: 51-67, 80-82, 95-99
+          state.weather.isRaining = precip > 0.05 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 95 && code <= 99);
+          state.weather.tempF = Number.isFinite(cur.temperature_2m) ? cur.temperature_2m : null;
+          applyWeatherAndTimeVisuals();
+        } catch (e) {}
+      }
+
+      function startRainCanvas() {
+        const canvas = document.getElementById('rain-canvas');
+        if (!canvas) return;
+        canvas.classList.remove('hidden');
+        if (state.weather.rainAnimId) return;
+
+        const ctx = canvas.getContext('2d');
+        const resize = () => {
+          canvas.width = window.innerWidth;
+          canvas.height = window.innerHeight;
+        };
+        resize();
+
+        const dropCount = state.settings.liteMode ? 55 : 105;
+        state.weather.rainDrops = Array.from({ length: dropCount }, () => ({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height,
+          len: 10 + Math.random() * 14,
+          vy: 9 + Math.random() * 7,
+          vx: -1.8 - Math.random() * 1.2
+        }));
+
+        const loop = () => {
+          if (!state.weather.isRaining) { stopRainCanvas(); return; }
+          if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) resize();
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.strokeStyle = 'rgba(186, 230, 253, 0.42)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          for (let i = 0; i < state.weather.rainDrops.length; i++) {
+            const d = state.weather.rainDrops[i];
+            ctx.moveTo(d.x, d.y);
+            ctx.lineTo(d.x + d.vx * 1.4, d.y + d.len);
+            d.x += d.vx;
+            d.y += d.vy;
+            if (d.y > canvas.height) { d.y = -d.len; d.x = Math.random() * (canvas.width + 80); }
+            if (d.x < -20) d.x = canvas.width + 10;
+          }
+          ctx.stroke();
+          state.weather.rainAnimId = requestAnimationFrame(loop);
+        };
+        state.weather.rainAnimId = requestAnimationFrame(loop);
+      }
+
+      function stopRainCanvas() {
+        if (state.weather.rainAnimId) {
+          cancelAnimationFrame(state.weather.rainAnimId);
+          state.weather.rainAnimId = null;
+        }
+        const canvas = document.getElementById('rain-canvas');
+        if (canvas) canvas.classList.add('hidden');
+      }
+
+      function startRainSfx() {
+        if (state.weather.rainRunning) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        try {
+          if (!state.weather.audioCtx) state.weather.audioCtx = new AudioCtx();
+          const ctx = state.weather.audioCtx;
+          if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+
+          // Synthesize soft looping rain noise (filtered pink-ish noise)
+          const bufferSize = ctx.sampleRate * 2;
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < bufferSize; i++) {
+            const white = Math.random() * 2 - 1;
+            b0 = 0.997 * b0 + white * 0.029;
+            b1 = 0.985 * b1 + white * 0.032;
+            b2 = 0.950 * b2 + white * 0.048;
+            data[i] = (b0 + b1 + b2 + white * 0.015) * 0.45;
+          }
+
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          src.loop = true;
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.value = 1100;
+          filter.Q.value = 0.55;
+
+          const gain = ctx.createGain();
+          gain.gain.value = 0.16;
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          src.start();
+
+          state.weather.rainSource = src;
+          state.weather.rainGain = gain;
+          state.weather.rainRunning = true;
+        } catch (e) {}
+      }
+
+      function stopRainSfx() {
+        if (state.weather.rainSource) {
+          try { state.weather.rainSource.stop(); } catch (e) {}
+          state.weather.rainSource = null;
+        }
+        state.weather.rainRunning = false;
       }
 
       function triggerHudActivity() {
@@ -2769,18 +3223,52 @@
         document.getElementById('set-lite-mode').addEventListener('change', (e) => { state.settings.liteMode = e.target.checked; saveSettingsStorage(); applySettingsUI(); });
         document.getElementById('set-speed-wanted').addEventListener('change', (e) => { state.settings.speedingWanted = e.target.checked; saveSettingsStorage(); if (!e.target.checked && state.speedWantedActive) { setWantedLevel(0, false); } });
         document.getElementById('btn-reset-hud-pos').addEventListener('click', resetHudWidgetPositions);
-        document.getElementById('speed-limit-btn').addEventListener('click', () => {
-          const limits = [25, 35, 45, 55, 65, 70];
-          const curIdx = limits.indexOf(state.speedLimitMph);
-          state.speedLimitMph = limits[(curIdx + 1) % limits.length];
-          updateSpeedUI();
-          showToast(`Speed limit set to ${document.getElementById('speed-limit-val').textContent} ${document.getElementById('speed-unit').textContent}`, 'var(--vice-teal)');
+        document.getElementById('set-rain-sfx').addEventListener('change', (e) => {
+          state.settings.rainSfx = e.target.checked;
+          saveSettingsStorage();
+          applyWeatherAndTimeVisuals();
         });
+        // Resume Web Audio rain SFX on first user gesture if raining
+        document.addEventListener('pointerdown', () => {
+          if (state.weather.isRaining && state.settings.rainSfx) {
+            if (state.weather.audioCtx && state.weather.audioCtx.state === 'suspended') {
+              state.weather.audioCtx.resume().catch(() => {});
+            } else if (!state.weather.rainRunning) {
+              startRainSfx();
+            }
+          }
+        }, { passive: true });
+
         document.getElementById('set-minimap-mode').addEventListener('change', (e) => { state.settings.mode = e.target.value; saveSettingsStorage(); applySettingsUI(); });
         document.getElementById('set-map-style').addEventListener('change', (e) => { state.settings.mapStyle = e.target.value; saveSettingsStorage(); applySettingsUI(); });
         document.getElementById('set-color-preset').addEventListener('change', (e) => { state.settings.colorPreset = e.target.value; saveSettingsStorage(); applySettingsUI(); });
         document.getElementById('set-minimap-size').addEventListener('change', (e) => { state.settings.size = e.target.value; saveSettingsStorage(); applySettingsUI(); });
-        document.getElementById('set-tilt-3d').addEventListener('change', (e) => { state.settings.tilt3d = e.target.checked; saveSettingsStorage(); applySettingsUI(); });
+        document.getElementById('set-tilt-3d').addEventListener('change', (e) => {
+          state.settings.tilt3d = e.target.checked;
+          if (e.target.checked && (!state.settings.tiltAngle || state.settings.tiltAngle < 10)) state.settings.tiltAngle = 34;
+          saveSettingsStorage();
+          applyCameraTilt();
+        });
+        document.getElementById('set-tilt-angle').addEventListener('input', (e) => {
+          const val = parseInt(e.target.value, 10) || 0;
+          state.settings.tiltAngle = val;
+          state.settings.tilt3d = val > 0;
+          saveSettingsStorage();
+          applyCameraTilt();
+        });
+        document.getElementById('btn-toggle-3d').addEventListener('click', () => {
+          if (state.settings.tilt3d && state.settings.tiltAngle > 0) {
+            state.settings.tilt3d = false;
+          } else {
+            state.settings.tilt3d = true;
+            if (!state.settings.tiltAngle || state.settings.tiltAngle < 10) state.settings.tiltAngle = 34;
+          }
+          saveSettingsStorage();
+          applyCameraTilt();
+          showToast(state.settings.tilt3d ? `3D Satellite (${state.settings.tiltAngle}°)` : '2D Flat Satellite', 'var(--vice-teal)');
+        });
+        document.getElementById('btn-tilt-up').addEventListener('click', () => adjustTilt(6));
+        document.getElementById('btn-tilt-down').addEventListener('click', () => adjustTilt(-6));
         document.getElementById('set-units').addEventListener('change', (e) => { state.settings.units = e.target.value; saveSettingsStorage(); applySettingsUI(); });
         document.getElementById('set-tts-enabled').addEventListener('change', (e) => { state.settings.ttsEnabled = e.target.checked; saveSettingsStorage(); applySettingsUI(); });
         document.getElementById('set-tts-voice').addEventListener('change', (e) => { state.settings.ttsVoiceURI = e.target.value; saveSettingsStorage(); });
@@ -2819,7 +3307,9 @@
         bindEvents();
         makeWidgetDraggable('widget-wanted');
         makeWidgetDraggable('widget-speed');
+        initTwoFingerTiltGesture();
         lucide.createIcons();
+        fetchLiveWeather(state.userPos.lat, state.userPos.lng, true);
         startLiveGps();
         if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
           navigator.serviceWorker.register('./sw.js').then((reg) => {
