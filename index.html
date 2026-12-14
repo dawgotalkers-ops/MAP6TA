@@ -1,0 +1,2455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GTA VI — Leonida GPS & Minimap HUD</title>
+  <meta name="theme-color" content="#07080f" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --vice-pink: #ff2e93;
+      --vice-pink-glow: rgba(255, 46, 147, 0.45);
+      --vice-teal: #00e5c3;
+      --vice-teal-glow: rgba(0, 229, 195, 0.35);
+      --vice-purple: #a855f7;
+      --vice-purple-glow: rgba(168, 85, 247, 0.35);
+      --vice-amber: #fbbf24;
+      --route-color: #ff2e93;
+      --hud-bg: rgba(10, 12, 20, 0.92);
+      --hud-border: rgba(255, 255, 255, 0.16);
+    }
+
+    body[data-color-preset="protan"] {
+      --vice-pink: #f59e0b;
+      --vice-pink-glow: rgba(245, 158, 11, 0.45);
+      --vice-teal: #38bdf8;
+      --vice-teal-glow: rgba(56, 189, 248, 0.35);
+      --vice-purple: #6366f1;
+      --route-color: #f59e0b;
+    }
+
+    body[data-color-preset="deutan"] {
+      --vice-pink: #eab308;
+      --vice-pink-glow: rgba(234, 179, 8, 0.45);
+      --vice-teal: #22d3ee;
+      --vice-teal-glow: rgba(34, 211, 238, 0.35);
+      --vice-purple: #818cf8;
+      --route-color: #eab308;
+    }
+
+    body[data-color-preset="tritan"] {
+      --vice-pink: #fb7185;
+      --vice-pink-glow: rgba(251, 113, 133, 0.45);
+      --vice-teal: #2dd4bf;
+      --vice-teal-glow: rgba(45, 212, 191, 0.35);
+      --vice-purple: #c084fc;
+      --route-color: #fb7185;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #07080f;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+    }
+
+    /* Full-screen background map */
+    #main-map {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      background: #090b12;
+    }
+
+    .leaflet-container {
+      background: #090b12 !important;
+      font-family: inherit !important;
+    }
+
+    .leaflet-control-attribution {
+      background: rgba(8, 10, 18, 0.72) !important;
+      color: rgba(255, 255, 255, 0.45) !important;
+      font-size: 9px !important;
+      padding: 1px 5px !important;
+      border-top-left-radius: 4px;
+    }
+    .leaflet-control-attribution a {
+      color: rgba(255, 255, 255, 0.6) !important;
+    }
+
+    /* Lightweight HUD Panel (Budget-friendly default: no GPU backdrop-filter blur) */
+    .hud-glass {
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Optional High-GFX Glass Mode when Lite Mode is disabled */
+    body.high-gfx .hud-glass {
+      background: rgba(10, 12, 20, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Auto-fade HUD state (GTA 6 Default Mode) */
+    .hud-fadeable {
+      transition: opacity 0.4s ease;
+    }
+    body.hud-faded .hud-fadeable {
+      opacity: 0.18;
+    }
+    body.hud-faded .hud-fadeable:hover {
+      opacity: 1;
+    }
+
+    /* GTA 6 Minimap Container */
+    #minimap-shell {
+      position: fixed;
+      left: 14px;
+      bottom: 14px;
+      z-index: 25;
+    }
+
+    #minimap-frame {
+      position: relative;
+      width: 276px;
+      height: 170px;
+      border-radius: 6px;
+      overflow: hidden;
+      background: #0a0d16;
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.75);
+      transition: width 0.22s ease, height 0.22s ease, border-color 0.2s ease;
+    }
+
+    #minimap-shell.size-large #minimap-frame {
+      width: 364px;
+      height: 226px;
+    }
+
+    @media (max-width: 640px) {
+      #minimap-shell {
+        left: 10px;
+        bottom: 10px;
+      }
+      #minimap-frame {
+        width: 196px;
+        height: 128px;
+      }
+      #minimap-shell.size-large #minimap-frame {
+        width: calc(100vw - 20px);
+        height: 198px;
+      }
+    }
+
+    /* 3D perspective tilt inside minimap */
+    #minimap-tilt-stage {
+      width: 100%;
+      height: 100%;
+      perspective: 480px;
+      overflow: hidden;
+    }
+
+    #minimap-map {
+      width: 120%;
+      height: 135%;
+      margin-left: -10%;
+      margin-top: -15%;
+      transform-origin: 50% 60%;
+    }
+
+    #minimap-shell.tilt-3d #minimap-map {
+      transform: rotateX(24deg) scale(1.05);
+    }
+
+    /* Red/Blue Police Flash on Minimap (GTA 6 Wanted Effect) */
+    @keyframes policeFlash {
+      0%, 100% { border-color: #ef4444; box-shadow: 0 0 0 2px #ef4444; }
+      50% { border-color: #3b82f6; box-shadow: 0 0 0 2px #3b82f6; }
+    }
+
+    #minimap-frame.police-alert {
+      animation: policeFlash 0.75s infinite;
+    }
+
+    /* Compass Mode Bar */
+    #compass-bar {
+      width: 300px;
+      max-width: calc(100vw - 24px);
+      height: 44px;
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #compass-track {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+      will-change: transform;
+      transition: transform 0.16s linear;
+    }
+
+    @keyframes starBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+    .star-flashing {
+      animation: starBlink 0.65s infinite;
+    }
+
+    /* Custom GTA 6 Blip Markers */
+    .gta-player-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gta-blip {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 11px;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+    }
+
+    .gta-blip-home { background: var(--vice-teal); color: #051314; }
+    .gta-blip-work { background: var(--vice-purple); color: #ffffff; }
+    .gta-blip-dest { background: var(--vice-pink); color: #ffffff; }
+
+    /* GTA 6 Category Place Blips (Inverted Black-and-Color Badges) */
+    .gta-poi-blip {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0a0c14;
+      border: 2px solid var(--vice-pink);
+      color: var(--vice-pink);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+    }
+
+    /* GTA 6 Typography Styling */
+    .gta-street-title {
+      letter-spacing: 0.05em;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+    }
+
+    .gta-district-sub {
+      letter-spacing: 0.14em;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+    }
+
+    body.pick-mode-active #main-map {
+      cursor: crosshair !important;
+    }
+
+    /* Slim scrollbar & hidden horizontal scrollbar for quick POI bar */
+    .vice-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+    .vice-scroll::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.04); }
+    .vice-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 999px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    #minimap-map .leaflet-control-container {
+      display: none;
+    }
+  </style>
+</head>
+<body data-color-preset="default">
+
+  <!-- Full-Screen Interactive Map -->
+  <div id="main-map"></div>
+
+  <!-- Pick-On-Map Banner -->
+  <div id="pick-banner" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg hud-glass border-2 flex items-center gap-3" style="border-color: var(--vice-pink);">
+    <span class="w-2.5 h-2.5 rounded-full animate-pulse" style="background: var(--vice-pink);"></span>
+    <span id="pick-banner-text" class="text-xs sm:text-sm font-bold tracking-wider uppercase text-white">Tap anywhere on the map to set destination</span>
+    <button id="cancel-pick-btn" class="ml-2 px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-xs font-semibold uppercase tracking-wide transition">Cancel</button>
+  </div>
+
+  <!-- Samsung / Android Heads-Up GPS Notification Preview -->
+  <div id="gps-notif-banner" class="pointer-events-none fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-[360px] opacity-0 -translate-y-4 transition-all duration-250">
+    <div class="hud-glass rounded-xl px-3.5 py-2.5 border border-white/20 flex items-center gap-3">
+      <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style="background: var(--vice-pink);">
+        <i id="notif-banner-icon" data-lucide="navigation" class="w-4 h-4 text-white"></i>
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] font-black uppercase tracking-widest" style="color: var(--vice-teal);">GTA VI GPS • NOW</span>
+          <span id="notif-banner-dist" class="text-[10px] font-extrabold text-white/75">0.2 MI</span>
+        </div>
+        <div id="notif-banner-title" class="text-xs font-extrabold text-white truncate">Turn right onto Valkaria Rd</div>
+        <div id="notif-banner-sub" class="text-[10px] text-white/60 truncate">Route active • Voice & Alerts On</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP-LEFT HUD: GTA 6 Status Bars, Home/Work & Samsung Top-Left Turn Sidebar -->
+  <div id="hud-top-left" class="hud-fadeable fixed top-3 left-3 sm:top-4 sm:left-4 z-30 flex flex-col gap-2 w-[252px] sm:w-[295px]">
+    <div class="hud-glass rounded-md px-3 py-2 flex flex-col gap-2">
+      <!-- Health, Stamina, Focus Row -->
+      <div class="grid grid-cols-3 gap-3">
+        <!-- Pink Heart: Health -->
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-white/85">
+            <span class="flex items-center gap-1">
+              <i data-lucide="heart" class="w-3 h-3" style="color: var(--vice-pink); fill: var(--vice-pink);"></i>
+              <span class="hidden sm:inline">HLTH</span>
+            </span>
+            <span id="val-health">100</span>
+          </div>
+          <div class="relative h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+            <div id="bar-health" class="h-full rounded-full" style="width: 100%; background: var(--vice-pink);"></div>
+            <div class="absolute top-0 bottom-0 left-[78%] w-[2px] bg-white/90"></div>
+          </div>
+        </div>
+
+        <!-- Teal Lightning: Stamina -->
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-white/85">
+            <span class="flex items-center gap-1">
+              <i data-lucide="zap" class="w-3 h-3" style="color: var(--vice-teal); fill: var(--vice-teal);"></i>
+              <span class="hidden sm:inline">STAM</span>
+            </span>
+            <span id="val-stamina">88</span>
+          </div>
+          <div class="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+            <div id="bar-stamina" class="h-full rounded-full" style="width: 88%; background: var(--vice-teal);"></div>
+          </div>
+        </div>
+
+        <!-- Purple Eye: Focus -->
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-white/85">
+            <span class="flex items-center gap-1">
+              <i data-lucide="eye" class="w-3 h-3" style="color: var(--vice-purple);"></i>
+              <span class="hidden sm:inline">FOCS</span>
+            </span>
+            <span id="val-focus">72</span>
+          </div>
+          <div class="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+            <div id="bar-focus" class="h-full rounded-full" style="width: 72%; background: var(--vice-purple);"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Banked Balance & Quick Action Row -->
+      <div class="flex items-center justify-between pt-1 border-t border-white/10">
+        <div class="flex items-center gap-1.5">
+          <span class="w-5 h-5 rounded-full flex items-center justify-center border" style="border-color: var(--vice-purple); background: rgba(168,85,247,0.18);">
+            <i data-lucide="dollar-sign" class="w-3 h-3" style="color: var(--vice-purple);"></i>
+          </span>
+          <span class="text-xs font-extrabold tracking-wide text-white">$14,850</span>
+          <span id="offline-badge" class="hidden ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[9px] font-black uppercase tracking-wider text-amber-300">OFFLINE</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="btn-open-dest" title="Destinations, Offline Maps & Saved Places" class="px-2 py-1 rounded text-[11px] font-bold uppercase tracking-wider text-white transition flex items-center gap-1" style="background: var(--vice-pink);">
+            <i data-lucide="navigation" class="w-3 h-3"></i>
+            <span>GPS</span>
+          </button>
+          <button id="btn-open-settings" title="GTA 6 UI Settings" class="p-1.5 rounded bg-white/10 hover:bg-white/20 text-white transition">
+            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- One-Tap Home & Work Quick Chips -->
+    <div class="flex items-center gap-1.5">
+      <button id="quick-home-btn" class="hud-glass flex-1 px-2.5 py-1.5 rounded-md hover:bg-white/15 transition flex items-center justify-center gap-1.5 text-xs font-bold tracking-wide">
+        <i data-lucide="home" class="w-3.5 h-3.5" style="color: var(--vice-teal);"></i>
+        <span id="quick-home-label">HOME</span>
+      </button>
+      <button id="quick-work-btn" class="hud-glass flex-1 px-2.5 py-1.5 rounded-md hover:bg-white/15 transition flex items-center justify-center gap-1.5 text-xs font-bold tracking-wide">
+        <i data-lucide="briefcase" class="w-3.5 h-3.5" style="color: var(--vice-purple);"></i>
+        <span id="quick-work-label">WORK</span>
+      </button>
+    </div>
+
+    <!-- SAMSUNG / GOOGLE MAPS STYLE TOP-LEFT TURN-BY-TURN SIDEBAR -->
+    <div id="active-route-banner" class="hidden pointer-events-auto hud-glass rounded-lg overflow-hidden border-l-4" style="border-left-color: var(--route-color);">
+      <!-- Primary Next Turn Header -->
+      <div class="px-3 py-2.5 flex items-start gap-2.5">
+        <div id="turn-icon-box" class="w-10 h-10 rounded-md flex items-center justify-center shrink-0 mt-0.5" style="background: rgba(255,46,147,0.2); border: 1px solid var(--route-color);">
+          <i id="turn-icon" data-lucide="arrow-up" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-baseline justify-between gap-1">
+            <span id="turn-distance" class="text-base font-black tracking-wide leading-none" style="color: var(--vice-teal);">0.4 MI</span>
+            <span id="route-eta" class="text-[10px] font-bold text-white/70 truncate">6 MIN (2.8 MI)</span>
+          </div>
+          <div id="turn-instruction" class="mt-1 text-xs font-extrabold text-white leading-snug uppercase tracking-wide line-clamp-2">HEAD NORTH ON U.S. HIGHWAY 1</div>
+          <!-- GTA 6 Lane Guidance Strip -->
+          <div id="lane-guidance-row" class="mt-1.5 flex items-center gap-1">
+            <span class="text-[9px] font-bold uppercase tracking-widest text-white/50 mr-0.5">LANES</span>
+            <div id="lane-icons" class="flex items-center gap-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Google Maps "THEN" Next-Turn Preview Strip -->
+      <div id="then-turn-row" class="hidden px-3 py-1.5 bg-black/55 border-t border-white/10 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded bg-white/10 text-white/75 shrink-0">THEN</span>
+          <i id="then-turn-icon" data-lucide="corner-up-right" class="w-3.5 h-3.5 shrink-0" style="color: var(--vice-pink);"></i>
+          <span id="then-turn-text" class="text-[11px] font-bold text-white/90 truncate uppercase">TURN RIGHT</span>
+        </div>
+        <button id="sidebar-turns-toggle" title="Expand upcoming turns" class="p-1 rounded hover:bg-white/15 text-white/70 hover:text-white transition shrink-0">
+          <i id="sidebar-turns-chevron" data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <!-- Expandable Upcoming Turns List inside Top-Left Sidebar -->
+      <div id="sidebar-turns-list" class="hidden max-h-[145px] overflow-y-auto vice-scroll bg-black/65 border-t border-white/10 divide-y divide-white/5"></div>
+
+      <!-- Compact Action Strip (SIM DRIVE automatically removed when Live GPS receives data) -->
+      <div class="px-2.5 py-1.5 bg-black/45 border-t border-white/10 flex items-center justify-between gap-1 text-[10px]">
+        <div class="flex items-center gap-1">
+          <button id="btn-sim-drive" class="px-2 py-1 rounded font-bold uppercase tracking-wider flex items-center gap-1 transition bg-white/10 hover:bg-white/20 text-white">
+            <i data-lucide="play" class="w-3 h-3" style="color: var(--vice-teal);"></i>
+            <span id="sim-btn-text">SIM DRIVE</span>
+          </button>
+          <button id="btn-speak-turn" title="Speak next turn" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-semibold flex items-center gap-1 transition">
+            <i data-lucide="volume-2" class="w-3 h-3" style="color: var(--vice-pink);"></i>
+            <span>SPEAK</span>
+          </button>
+        </div>
+        <button id="btn-clear-route" class="px-2 py-1 rounded bg-red-500/20 hover:bg-red-500/35 text-red-300 font-bold uppercase tracking-wider transition">
+          END ROUTE
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP-CENTER HUD: Quick-Directions POI Bar (Food, Fast Food, Pizza, Gas, Bars, 18+ Clubs) -->
+  <div id="nav-banner-wrap" class="hud-fadeable fixed top-3 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 max-w-[calc(100vw-24px)] md:max-w-[520px] pointer-events-none">
+    <!-- Quick POI Bar -->
+    <div id="poi-quick-bar" class="pointer-events-auto hud-glass rounded-full px-2 py-1 flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
+      <button data-poi="food" class="poi-chip px-2.5 py-1 rounded-full bg-white/8 hover:bg-white/18 text-[11px] font-bold uppercase tracking-wide text-white flex items-center gap-1.5 shrink-0 transition">
+        <i data-lucide="utensils" class="w-3.5 h-3.5" style="color: var(--vice-pink);"></i>
+        <span>Food</span>
+      </button>
+      <button data-poi="fastfood" class="poi-chip px-2.5 py-1 rounded-full bg-white/8 hover:bg-white/18 text-[11px] font-bold uppercase tracking-wide text-white flex items-center gap-1.5 shrink-0 transition">
+        <i data-lucide="sandwich" class="w-3.5 h-3.5" style="color: var(--vice-amber);"></i>
+        <span>Fast Food</span>
+      </button>
+      <button data-poi="pizza" class="poi-chip px-2.5 py-1 rounded-full bg-white/8 hover:bg-white/18 text-[11px] font-bold uppercase tracking-wide text-white flex items-center gap-1.5 shrink-0 transition">
+        <i data-lucide="pizza" class="w-3.5 h-3.5 text-orange-400"></i>
+        <span>Pizza</span>
+      </button>
+      <button data-poi="gas" class="poi-chip px-2.5 py-1 rounded-full bg-white/8 hover:bg-white/18 text-[11px] font-bold uppercase tracking-wide text-white flex items-center gap-1.5 shrink-0 transition">
+        <i data-lucide="fuel" class="w-3.5 h-3.5" style="color: var(--vice-teal);"></i>
+        <span>Gas</span>
+      </button>
+      <button data-poi="coffee" class="poi-chip px-2.5 py-1 rounded-full bg-white/8 hover:bg-white/18 text-[11px] font-bold uppercase tracking-wide text-white flex items-center gap-1.5 shrink-0 transition">
+        <i data-lucide="coffee" class="w-3.5 h-3.5 text-amber-300"></i>
+        <span>Coffee</span>
+      </button>
+      <!-- 18+ Toggle & Adult Venues (Bars / Clubs) -->
+      <button id="btn-toggle-18" title="Show 18+ Bars & Nightlife Venues" class="px-2 py-1 rounded-full border border-pink-500/50 bg-pink-500/15 hover:bg-pink-500/30 text-[10px] font-black uppercase tracking-wider text-pink-300 shrink-0 transition">
+        18+
+      </button>
+      <button data-poi="bars" class="poi-chip poi-adult hidden px-2.5 py-1 rounded-full bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/35 text-[11px] font-bold uppercase tracking-wide text-white flex items-center gap-1.5 shrink-0 transition">
+        <i data-lucide="wine" class="w-3.5 h-3.5" style="color: var(--vice-purple);"></i>
+        <span>Bars</span>
+      </button>
+      <button data-poi="nightlife" class="poi-chip poi-adult hidden px-2.5 py-1 rounded-full bg-pink-500/20 hover:bg-pink-500/35 border border-pink-400/40 text-[11px] font-bold uppercase tracking-wide text-white flex items-center gap-1.5 shrink-0 transition">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5" style="color: var(--vice-pink);"></i>
+        <span>Clubs 18+</span>
+      </button>
+    </div>
+
+    <!-- Nearby POI Results Popover -->
+    <div id="poi-results-card" class="hidden pointer-events-auto hud-glass rounded-lg w-full max-w-[360px] overflow-hidden border border-white/15">
+      <div class="px-3 py-1.5 bg-black/50 border-b border-white/10 flex items-center justify-between">
+        <span id="poi-results-title" class="text-[10px] font-black uppercase tracking-widest text-white">NEARBY PLACES</span>
+        <button id="btn-clear-pois" class="text-[10px] font-bold uppercase text-white/60 hover:text-white px-1.5 py-0.5 rounded bg-white/10">Clear</button>
+      </div>
+      <div id="poi-results-list" class="max-h-[175px] overflow-y-auto vice-scroll divide-y divide-white/5"></div>
+    </div>
+
+    <!-- Idle Waypoint Prompt -->
+    <div id="idle-route-hint" class="pointer-events-auto hidden md:flex justify-center">
+      <button id="btn-idle-search" class="hud-glass px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest text-white/75 hover:text-white hover:bg-white/15 transition flex items-center gap-1.5">
+        <span class="w-1.5 h-1.5 rounded-full" style="background: var(--vice-pink);"></span>
+        <span>Tap Map or Search to Set Waypoint</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- TOP-RIGHT HUD: GTA 6 Wanted Stars, Police ID Markers, Speedometer & Controls -->
+  <div id="hud-top-right" class="hud-fadeable fixed top-3 right-3 sm:top-4 sm:right-4 z-30 flex flex-col items-end gap-2">
+    <!-- Wanted Stars & Police ID Markers -->
+    <div class="hud-glass rounded-md px-2.5 py-1.5 flex flex-col items-end gap-1">
+      <div class="flex items-center gap-0.5" id="wanted-stars-container" title="Click to cycle GTA 6 Wanted Level & Pursuit State"></div>
+      <div id="wanted-state-row" class="hidden flex items-center gap-1.5">
+        <span id="wanted-state-label" class="text-[9px] font-extrabold uppercase tracking-widest text-red-400">ACTIVE PURSUIT</span>
+        <div id="police-id-markers" class="flex items-center gap-1"></div>
+      </div>
+    </div>
+
+    <!-- Speedometer + GPS + TTS + Notif Quick Controls -->
+    <div class="hud-glass rounded-md px-2.5 py-2 flex items-center gap-2.5">
+      <div class="text-right">
+        <div class="flex items-baseline justify-end gap-1">
+          <span id="speed-val" class="text-xl sm:text-2xl font-black leading-none tracking-tight text-white">0</span>
+          <span id="speed-unit" class="text-[10px] font-extrabold uppercase tracking-widest" style="color: var(--vice-teal);">MPH</span>
+        </div>
+        <div id="gps-status-text" class="text-[9px] font-bold uppercase tracking-wider text-white/55 mt-0.5">GPS READY</div>
+      </div>
+      <div class="h-7 w-px bg-white/15"></div>
+      <div class="flex items-center gap-1">
+        <button id="btn-gps-locate" title="Enable Live GPS & Recenter" class="p-1.5 sm:p-2 rounded bg-white/10 hover:bg-white/20 transition text-white">
+          <i data-lucide="crosshair" class="w-4 h-4" style="color: var(--vice-teal);"></i>
+        </button>
+        <button id="btn-tts-toggle" title="Toggle Voice TTS" class="p-1.5 sm:p-2 rounded bg-white/10 hover:bg-white/20 transition text-white">
+          <i id="tts-icon" data-lucide="volume-2" class="w-4 h-4" style="color: var(--vice-pink);"></i>
+        </button>
+        <button id="btn-notif-toggle" title="Toggle GPS Turn Notifications" class="p-1.5 sm:p-2 rounded bg-white/10 hover:bg-white/20 transition text-white">
+          <i id="notif-icon" data-lucide="bell" class="w-4 h-4" style="color: var(--vice-amber);"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM-LEFT HUD: Authentic GTA 6 Minimap Radar & Compass Mode -->
+  <div id="minimap-shell" class="hud-fadeable tilt-3d">
+    <div id="minimap-frame">
+      <div id="minimap-tilt-stage">
+        <div id="minimap-map"></div>
+      </div>
+
+      <!-- North Indicator Rim Badge -->
+      <div id="north-badge" class="absolute top-1.5 left-1/2 -translate-x-1/2 z-[420] px-1.5 py-0.5 rounded bg-black/80 border border-white/25 text-[10px] font-black tracking-widest text-white leading-none">
+        N
+      </div>
+
+      <!-- Top-Left Mode Pill -->
+      <div class="absolute top-1.5 left-1.5 z-[420] flex items-center gap-1">
+        <span id="minimap-mode-tag" class="px-1.5 py-0.5 rounded bg-black/80 border border-white/15 text-[9px] font-extrabold uppercase tracking-widest text-white/85">SAT</span>
+      </div>
+
+      <!-- Top-Right Expand Toggle -->
+      <div class="absolute top-1.5 right-1.5 z-[420] flex items-center gap-1">
+        <button id="btn-minimap-expand" title="Expand Minimap (Z)" class="p-1 rounded bg-black/80 hover:bg-black border border-white/20 text-white/85 hover:text-white transition">
+          <i data-lucide="maximize-2" class="w-3 h-3"></i>
+        </button>
+      </div>
+
+      <!-- Bottom-Left Destination Distance Pill -->
+      <div id="minimap-dist-pill" class="hidden absolute bottom-1.5 left-1.5 z-[420] px-2 py-0.5 rounded bg-black/85 border flex items-center gap-1.5 text-[10px] font-extrabold tracking-wider" style="border-color: var(--route-color);">
+        <span class="w-2 h-2 rounded-full" style="background: var(--route-color);"></span>
+        <span id="minimap-dist-text">2.8 MI</span>
+      </div>
+
+      <!-- Bottom-Right Heading Readout -->
+      <div id="minimap-heading-pill" class="absolute bottom-1.5 right-1.5 z-[420] px-1.5 py-0.5 rounded bg-black/80 text-[9px] font-bold tracking-widest text-white/80">
+        000° N
+      </div>
+    </div>
+
+    <!-- GTA 6 Slim Directional Compass Mode -->
+    <div id="compass-bar" class="hidden hud-glass border-b-2" style="border-bottom-color: var(--vice-pink);">
+      <div class="absolute left-1/2 top-0 bottom-0 w-0.5 -translate-x-1/2 z-20" style="background: var(--vice-teal);"></div>
+      <div id="compass-track" class="text-xs font-extrabold tracking-widest text-white/85"></div>
+      <div id="compass-wp-badge" class="hidden absolute bottom-1 right-2 z-20 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/85" style="color: var(--vice-pink);">
+        WP 0.0 MI
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM-RIGHT HUD: GTA 6 Street Name, District & D-Pad HUD Peek -->
+  <div id="hud-bottom-right" class="hud-fadeable fixed bottom-3 right-3 sm:bottom-4 sm:right-4 z-30 flex flex-col items-end gap-1.5 max-w-[230px] sm:max-w-[320px]">
+    <!-- Mobile Compact Route Chip (SIM button auto-hidden on live GPS) -->
+    <div id="mobile-route-chip" class="hidden sm:hidden hud-glass rounded-md px-2.5 py-1.5 border-l-2 w-full" style="border-left-color: var(--route-color);">
+      <div class="flex items-center justify-between gap-2">
+        <span id="mobile-turn-text" class="text-[11px] font-extrabold uppercase truncate text-white">NEXT TURN</span>
+        <button id="mobile-sim-btn" class="px-1.5 py-0.5 rounded bg-white/15 text-[9px] font-bold uppercase">SIM</button>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btn-speak-street" title="Pronounce current street name (TTS)" class="hud-glass p-2 rounded-full hover:bg-white/20 transition text-white">
+        <i data-lucide="mic" class="w-3.5 h-3.5" style="color: var(--vice-teal);"></i>
+      </button>
+      <div class="text-right">
+        <div id="current-street-name" class="gta-street-title text-base sm:text-xl font-black uppercase leading-tight text-white">
+          U.S. HIGHWAY 1
+        </div>
+        <div id="current-district-name" class="gta-district-sub text-[10px] sm:text-xs font-extrabold uppercase" style="color: var(--vice-pink);">
+          GRANT-VALKARIA, FL
+        </div>
+      </div>
+    </div>
+
+    <!-- D-Pad Down & Mode Quick Pill -->
+    <div class="flex items-center gap-1.5 mt-0.5">
+      <button id="btn-hud-peek" title="D-Pad Down: Toggle HUD Fade / Expand Minimap" class="hud-glass px-2.5 py-1 rounded text-[10px] font-extrabold uppercase tracking-widest text-white/85 hover:text-white hover:bg-white/15 transition flex items-center gap-1">
+        <i data-lucide="chevron-down" class="w-3 h-3" style="color: var(--vice-teal);"></i>
+        <span>D-PAD</span>
+      </button>
+      <button id="btn-cycle-mode" title="Cycle Classic / Default / Compass" class="hud-glass px-2.5 py-1 rounded text-[10px] font-extrabold uppercase tracking-widest text-white/85 hover:text-white hover:bg-white/15 transition">
+        MODE: <span id="mode-pill-label" style="color: var(--vice-pink);">CLASSIC</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- SLIDE-OVER DRAWER: Destinations, Home & Work, Offline Map Downloads, TTS -->
+  <div id="dest-drawer" class="fixed inset-y-0 left-0 z-40 w-full max-w-[380px] hud-glass border-r border-white/15 transform -translate-x-full transition-transform duration-250 flex flex-col">
+    <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-6 rounded-sm" style="background: var(--vice-pink);"></span>
+        <div>
+          <h2 class="text-sm font-black uppercase tracking-widest text-white">LEONIDA GPS</h2>
+          <p class="text-[10px] font-semibold uppercase tracking-wider text-white/55">Waypoints • Offline Maps • Voice</p>
+        </div>
+      </div>
+      <button id="btn-close-dest" class="p-1.5 rounded bg-white/10 hover:bg-white/20 text-white transition">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto vice-scroll p-4 flex flex-col gap-3.5">
+      <!-- Offline Notice inside Drawer -->
+      <div id="drawer-offline-note" class="hidden rounded-lg bg-amber-500/15 border border-amber-400/40 px-3 py-2 text-[11px] text-amber-200 font-semibold">
+        Offline Limited Mode active: Saved Home/Work, GPS tracking, TTS, and downloaded map tiles still work. Live search & road-snapped routing need internet.
+      </div>
+
+      <!-- Search Destination -->
+      <div>
+        <label class="block text-[10px] font-extrabold uppercase tracking-widest text-white/60 mb-1.5">Search Address or Place</label>
+        <div class="flex gap-1.5">
+          <input id="search-input" type="text" placeholder="Search street, city, landmark..." class="flex-1 px-3 py-2 rounded-md bg-black/55 border border-white/15 text-sm text-white placeholder-white/40 focus:outline-none focus:border-pink-500" />
+          <button id="btn-search-go" class="px-3 py-2 rounded-md font-bold text-xs uppercase tracking-wider text-white transition" style="background: var(--vice-pink);">
+            <i data-lucide="search" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div id="search-results" class="mt-2 flex flex-col gap-1.5"></div>
+        <button id="btn-pick-dest-map" class="mt-2 w-full py-2 rounded-md bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold uppercase tracking-wider text-white flex items-center justify-center gap-2 transition">
+          <i data-lucide="map-pin" class="w-3.5 h-3.5" style="color: var(--vice-pink);"></i>
+          <span>Pick Destination on Map</span>
+        </button>
+      </div>
+
+      <!-- Saved HOME Card -->
+      <div class="rounded-lg bg-black/45 border border-white/12 p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-7 h-7 rounded-full flex items-center justify-center font-bold" style="background: var(--vice-teal); color: #051314;">
+              <i data-lucide="home" class="w-4 h-4"></i>
+            </span>
+            <div>
+              <div class="text-xs font-black uppercase tracking-wider text-white">HOME</div>
+              <div id="saved-home-addr" class="text-[11px] text-white/60 truncate max-w-[200px]">Not saved yet</div>
+            </div>
+          </div>
+          <button id="btn-route-home" class="px-2.5 py-1.5 rounded text-[11px] font-extrabold uppercase tracking-wider text-black transition disabled:opacity-35" style="background: var(--vice-teal);" disabled>
+            ROUTE
+          </button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-white/10">
+          <button id="btn-home-gps" class="py-1.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold uppercase tracking-wide text-white transition">Use GPS</button>
+          <button id="btn-home-pick" class="py-1.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold uppercase tracking-wide text-white transition">Pick Map</button>
+          <button id="btn-home-clear" class="py-1.5 rounded bg-red-500/15 hover:bg-red-500/30 text-[10px] font-bold uppercase tracking-wide text-red-300 transition">Clear</button>
+        </div>
+      </div>
+
+      <!-- Saved WORK Card -->
+      <div class="rounded-lg bg-black/45 border border-white/12 p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-7 h-7 rounded-full flex items-center justify-center font-bold text-white" style="background: var(--vice-purple);">
+              <i data-lucide="briefcase" class="w-4 h-4"></i>
+            </span>
+            <div>
+              <div class="text-xs font-black uppercase tracking-wider text-white">WORK</div>
+              <div id="saved-work-addr" class="text-[11px] text-white/60 truncate max-w-[200px]">Not saved yet</div>
+            </div>
+          </div>
+          <button id="btn-route-work" class="px-2.5 py-1.5 rounded text-[11px] font-extrabold uppercase tracking-wider text-white transition disabled:opacity-35" style="background: var(--vice-purple);" disabled>
+            ROUTE
+          </button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-white/10">
+          <button id="btn-work-gps" class="py-1.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold uppercase tracking-wide text-white transition">Use GPS</button>
+          <button id="btn-work-pick" class="py-1.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold uppercase tracking-wide text-white transition">Pick Map</button>
+          <button id="btn-work-clear" class="py-1.5 rounded bg-red-500/15 hover:bg-red-500/30 text-[10px] font-bold uppercase tracking-wide text-red-300 transition">Clear</button>
+        </div>
+      </div>
+
+      <!-- OFFLINE MAP DOWNLOADER -->
+      <div class="rounded-lg bg-black/45 border border-white/12 p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="download-cloud" class="w-4 h-4" style="color: var(--vice-teal);"></i>
+            <span class="text-xs font-black uppercase tracking-wider text-white">Offline Map Area</span>
+          </div>
+          <span id="offline-cache-count" class="text-[10px] font-bold text-white/60">0 tiles saved</span>
+        </div>
+        <p class="text-[11px] text-white/55 leading-snug">Download map tiles around your current area so the minimap works offline with limited features.</p>
+        <div class="flex items-center gap-1.5">
+          <select id="offline-radius-select" class="px-2 py-1.5 rounded bg-black/60 border border-white/15 text-[11px] font-bold text-white">
+            <option value="1">Compact (~1.5 mi)</option>
+            <option value="2">Medium (~3 mi)</option>
+          </select>
+          <button id="btn-download-map" class="flex-1 py-1.5 rounded text-[11px] font-extrabold uppercase tracking-wider text-black transition" style="background: var(--vice-teal);">
+            Download Map
+          </button>
+          <button id="btn-clear-offline-map" title="Clear downloaded map tiles" class="px-2.5 py-1.5 rounded bg-red-500/15 hover:bg-red-500/30 text-[10px] font-bold uppercase text-red-300 transition">
+            Clear
+          </button>
+        </div>
+        <div id="offline-progress-wrap" class="hidden flex-col gap-1">
+          <div class="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+            <div id="offline-progress-bar" class="h-full rounded-full transition-all duration-150" style="width: 0%; background: var(--vice-pink);"></div>
+          </div>
+          <div id="offline-progress-text" class="text-[10px] font-bold text-white/70">Preparing tiles...</div>
+        </div>
+      </div>
+
+      <!-- Active Turn-by-Turn Steps List -->
+      <div id="route-steps-section" class="hidden flex-col gap-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-extrabold uppercase tracking-widest text-white/60">Upcoming Turns (Tap to Hear TTS)</span>
+          <span id="route-steps-count" class="text-[10px] font-bold text-white/45">0 steps</span>
+        </div>
+        <div id="route-steps-list" class="flex flex-col gap-1 max-h-[190px] overflow-y-auto vice-scroll"></div>
+      </div>
+
+      <!-- TTS Street Pronunciation Tester -->
+      <div class="rounded-lg bg-black/45 border border-white/12 p-3 flex flex-col gap-2">
+        <div class="text-[10px] font-extrabold uppercase tracking-widest text-white/60">TTS Street Announcer</div>
+        <div class="flex gap-1.5">
+          <input id="tts-test-input" type="text" value="Turn right onto Valkaria Rd" class="flex-1 px-2.5 py-1.5 rounded bg-black/55 border border-white/15 text-xs text-white focus:outline-none focus:border-teal-400" />
+          <button id="btn-tts-test" class="px-3 py-1.5 rounded bg-white/15 hover:bg-white/25 text-xs font-bold uppercase text-white transition flex items-center gap-1">
+            <i data-lucide="volume-2" class="w-3.5 h-3.5" style="color: var(--vice-teal);"></i>
+            <span>SAY</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GTA 6 Pause -> Settings -> UI, Voice, Alerts & Performance -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="hud-glass rounded-xl w-full max-w-[460px] max-h-[90vh] overflow-hidden flex flex-col border border-white/20">
+      <div class="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] font-extrabold uppercase tracking-[0.2em]" style="color: var(--vice-pink);">PAUSE MENU › SETTINGS › UI</div>
+          <h3 class="text-base font-black uppercase tracking-wider text-white">GTA VI HUD & VOICE</h3>
+        </div>
+        <button id="btn-close-settings" class="p-1.5 rounded bg-white/10 hover:bg-white/20 text-white transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto vice-scroll flex flex-col gap-3.5 text-sm">
+        <!-- Lightweight / Budget Mode -->
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">Lightweight / Budget Mode</div>
+            <div class="text-[11px] text-white/55">Disables heavy blur & animations for smooth FPS</div>
+          </div>
+          <input id="set-lite-mode" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
+        </div>
+
+        <!-- Minimap Mode -->
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">Minimap Mode</div>
+            <div class="text-[11px] text-white/55">Classic, Auto-Fade, or Slim Compass</div>
+          </div>
+          <select id="set-minimap-mode" class="px-2.5 py-1.5 rounded bg-black/65 border border-white/20 text-xs font-bold text-white">
+            <option value="classic">Classic (Always On)</option>
+            <option value="default">Default (Auto-Fade)</option>
+            <option value="compass">Compass Only</option>
+          </select>
+        </div>
+
+        <!-- Map Style -->
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">Map Imagery</div>
+            <div class="text-[11px] text-white/55">GTA 6 Satellite or Vice Dark Vector</div>
+          </div>
+          <select id="set-map-style" class="px-2.5 py-1.5 rounded bg-black/65 border border-white/20 text-xs font-bold text-white">
+            <option value="satellite">GTA 6 Satellite</option>
+            <option value="dark">Vice Dark Vector</option>
+          </select>
+        </div>
+
+        <!-- Color Adjustments -->
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">Color Adjustments</div>
+            <div class="text-[11px] text-white/55">4 GTA 6 HUD color profiles</div>
+          </div>
+          <select id="set-color-preset" class="px-2.5 py-1.5 rounded bg-black/65 border border-white/20 text-xs font-bold text-white">
+            <option value="default">Vice Default</option>
+            <option value="protan">Protanopia</option>
+            <option value="deutan">Deuteranopia</option>
+            <option value="tritan">Tritanopia</option>
+          </select>
+        </div>
+
+        <!-- Minimap Size -->
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">Minimap Size</div>
+            <div class="text-[11px] text-white/55">Toggle Default or Large radar</div>
+          </div>
+          <select id="set-minimap-size" class="px-2.5 py-1.5 rounded bg-black/65 border border-white/20 text-xs font-bold text-white">
+            <option value="default">Default</option>
+            <option value="large">Large</option>
+          </select>
+        </div>
+
+        <!-- 3D Tilt -->
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">3D Perspective Tilt</div>
+            <div class="text-[11px] text-white/55">Angled driving radar view</div>
+          </div>
+          <input id="set-tilt-3d" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
+        </div>
+
+        <!-- Units -->
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">Units</div>
+            <div class="text-[11px] text-white/55">Speed & distance format</div>
+          </div>
+          <select id="set-units" class="px-2.5 py-1.5 rounded bg-black/65 border border-white/20 text-xs font-bold text-white">
+            <option value="imperial">Imperial (MPH / MI)</option>
+            <option value="metric">Metric (KM/H / KM)</option>
+          </select>
+        </div>
+
+        <div class="h-px bg-white/10"></div>
+
+        <!-- TTS Voice Settings -->
+        <div class="flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="font-bold text-white uppercase text-xs tracking-wider">Voice Navigation (TTS)</div>
+              <div class="text-[11px] text-white/55">Pronounce street names & upcoming turns</div>
+            </div>
+            <input id="set-tts-enabled" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
+          </div>
+
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-xs font-semibold text-white/75">TTS Voice</span>
+            <select id="set-tts-voice" class="max-w-[230px] px-2.5 py-1.5 rounded bg-black/65 border border-white/20 text-xs text-white">
+              <option value="">System Default Voice</option>
+            </select>
+          </div>
+
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-xs font-semibold text-white/75">Speech Rate (<span id="tts-rate-val">1.0</span>x)</span>
+            <input id="set-tts-rate" type="range" min="0.7" max="1.4" step="0.05" value="1.0" class="w-40 accent-pink-500" />
+          </div>
+        </div>
+
+        <div class="h-px bg-white/10"></div>
+
+        <!-- Android / Browser GPS Turn Notifications -->
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="font-bold text-white uppercase text-xs tracking-wider">GPS Turn Notifications</div>
+              <div class="text-[11px] text-white/55">Live turn alerts in Android notification shade</div>
+            </div>
+            <input id="set-notif-enabled" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span id="notif-perm-status" class="text-[11px] text-white/60">Permission: Ready</span>
+            <button id="btn-test-notif" class="px-3 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-bold uppercase tracking-wider text-white transition">Test Alert</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-white/10 flex justify-end">
+        <button id="btn-save-settings" class="px-4 py-1.5 rounded font-extrabold text-xs uppercase tracking-widest text-white transition" style="background: var(--vice-pink);">DONE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast-box" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 opacity-0 translate-y-2 transition-all duration-250">
+    <div id="toast-msg" class="hud-glass px-4 py-2 rounded-md text-xs font-bold uppercase tracking-wider text-white border-l-4" style="border-left-color: var(--vice-teal);"></div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. STATE & CONSTANTS
+      // =========================================================================
+      const DEFAULT_COORDS = { lat: 27.91389, lng: -80.53222 };
+      const STORAGE_KEY_PLACES = 'gta6_minimap_saved_places_v1';
+      const STORAGE_KEY_SETTINGS = 'gta6_minimap_settings_v1';
+      const OFFLINE_TILE_CACHE = 'gta6-offline-tiles-v1';
+
+      const TILE_URLS = {
+        satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        roads: 'https://services.arcgisonline.com/arcgis/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+        darkBase: 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        darkLabels: 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
+      };
+
+      const POI_CATEGORIES = {
+        food: { label: 'Food & Diners', query: 'restaurant', color: '#ff2e93', svg: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>' },
+        fastfood: { label: 'Fast Food', query: 'fast food burger', color: '#fbbf24', svg: '<path d="M3 11h18"/><path d="M5 11a7 7 0 0 1 14 0"/><path d="M4 15h16a1 1 0 0 1 0 2H4a1 1 0 0 1 0-2Z"/><path d="M6 19h12"/>' },
+        pizza: { label: 'Pizza Spots', query: 'pizza', color: '#fb923c', svg: '<path d="M12 2L2 22l20-6L12 2z"/><circle cx="11" cy="13" r="1.2"/><circle cx="14" cy="16" r="1.2"/>' },
+        gas: { label: 'Gas Stations', query: 'gas station fuel', color: '#00e5c3', svg: '<path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M15 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2"/><path d="M6 8h6v5H6z"/>' },
+        coffee: { label: 'Coffee & Cafes', query: 'coffee cafe', color: '#fcd34d', svg: '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>' },
+        bars: { label: 'Bars & Lounges (18+)', query: 'bar pub lounge', color: '#a855f7', svg: '<path d="M8 22h8"/><path d="M12 11v11"/><path d="M5 3h14l-7 8-7-8Z"/>' },
+        nightlife: { label: 'Nightlife & Clubs (18+)', query: 'nightclub strip club', color: '#ff2e93', svg: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>' }
+      };
+
+      const WANTED_STAGES = [
+        { stars: 0, state: 'clear', label: 'CLEAR', ids: [] },
+        { stars: 1, state: 'outlined', label: 'INVESTIGATING', ids: ['cctv'] },
+        { stars: 2, state: 'gray', label: 'SEARCHING AREA', ids: ['cctv', 'silhouette'] },
+        { stars: 3, state: 'solid', label: 'ACTIVE PURSUIT', ids: ['car', 'silhouette', 'clothes'] },
+        { stars: 4, state: 'flashing', label: 'EVADING POLICE', ids: ['cctv', 'car', 'silhouette'] },
+        { stars: 5, state: 'darkred', label: 'HIGH ALERT ZONE', ids: ['cctv', 'car', 'clothes', 'silhouette'] }
+      ];
+
+      const state = {
+        userPos: {
+          lat: DEFAULT_COORDS.lat,
+          lng: DEFAULT_COORDS.lng,
+          heading: 0,
+          speedMph: 0,
+          isLiveGps: false
+        },
+        isOffline: !navigator.onLine,
+        currentStreet: 'U.S. HIGHWAY 1',
+        currentDistrict: 'GRANT-VALKARIA, FL',
+        lastGeocodePos: null,
+        savedPlaces: { home: null, work: null },
+        destination: null,
+        route: null,
+        settings: {
+          mode: 'classic',
+          mapStyle: 'satellite',
+          size: 'default',
+          colorPreset: 'default',
+          tilt3d: true,
+          units: 'imperial',
+          ttsEnabled: true,
+          ttsRate: 1.0,
+          ttsVoiceURI: '',
+          notifEnabled: true,
+          liteMode: true
+        },
+        showAdultPois: false,
+        activePoiCat: null,
+        sidebarTurnsOpen: false,
+        notifBannerTimer: null,
+        wakeLock: null,
+        swReg: null,
+        wantedIdx: 0,
+        pickMode: null,
+        gpsWatchId: null,
+        fadeTimerId: null,
+        sim: { running: false, timerId: null, coordIdx: 0 },
+        toastTimerId: null,
+        downloadingMap: false
+      };
+
+      // Leaflet references
+      let mainMap, miniMap;
+      let mainLayers = {}, miniLayers = {};
+      let mainPlayerMarker, miniPlayerMarker;
+      let mainDestMarker = null, miniDestMarker = null;
+      let mainHomeMarker = null, miniHomeMarker = null;
+      let mainWorkMarker = null, miniWorkMarker = null;
+      let mainRouteLine = null, miniRouteLine = null;
+      let mainRouteGlow = null, miniRouteGlow = null;
+      let mainPoiMarkers = [], miniPoiMarkers = [];
+
+      // =========================================================================
+      // 2. SAFE STORAGE
+      // =========================================================================
+      function loadStorage() {
+        try {
+          const p = localStorage.getItem(STORAGE_KEY_PLACES);
+          if (p) {
+            const parsed = JSON.parse(p);
+            if (parsed && typeof parsed === 'object') {
+              state.savedPlaces.home = parsed.home || null;
+              state.savedPlaces.work = parsed.work || null;
+            }
+          }
+        } catch (e) {}
+        try {
+          const s = localStorage.getItem(STORAGE_KEY_SETTINGS);
+          if (s) {
+            const parsed = JSON.parse(s);
+            if (parsed && typeof parsed === 'object') {
+              Object.assign(state.settings, parsed);
+            }
+          }
+        } catch (e) {}
+      }
+
+      function savePlacesStorage() {
+        try { localStorage.setItem(STORAGE_KEY_PLACES, JSON.stringify(state.savedPlaces)); } catch (e) {}
+      }
+
+      function saveSettingsStorage() {
+        try { localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(state.settings)); } catch (e) {}
+      }
+
+      // =========================================================================
+      // 3. TOAST & UTILITIES
+      // =========================================================================
+      function showToast(msg, colorVar) {
+        const box = document.getElementById('toast-box');
+        const el = document.getElementById('toast-msg');
+        el.textContent = msg;
+        el.style.borderLeftColor = colorVar || 'var(--vice-teal)';
+        box.classList.remove('opacity-0', 'translate-y-2');
+        box.classList.add('opacity-100', 'translate-y-0');
+        if (state.toastTimerId) clearTimeout(state.toastTimerId);
+        state.toastTimerId = setTimeout(() => {
+          box.classList.remove('opacity-100', 'translate-y-0');
+          box.classList.add('opacity-0', 'translate-y-2');
+        }, 2600);
+      }
+
+      function haversineMeters(lat1, lng1, lat2, lng2) {
+        const R = 6371000;
+        const toRad = d => (d * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function computeBearing(lat1, lng1, lat2, lng2) {
+        const toRad = d => (d * Math.PI) / 180;
+        const toDeg = r => (r * 180) / Math.PI;
+        const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
+        const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                  Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
+        return (toDeg(Math.atan2(y, x)) + 360) % 360;
+      }
+
+      function headingToCardinal(deg) {
+        const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+        return dirs[Math.round(((deg % 360) / 45)) % 8];
+      }
+
+      function formatDistance(meters) {
+        if (!Number.isFinite(meters) || meters < 0) return '0 FT';
+        if (state.settings.units === 'metric') {
+          if (meters < 1000) return Math.round(meters / 10) * 10 + ' M';
+          return (meters / 1000).toFixed(1) + ' KM';
+        }
+        const feet = meters * 3.28084;
+        if (feet < 1000) return Math.max(50, Math.round(feet / 50) * 50) + ' FT';
+        return (meters / 1609.344).toFixed(1) + ' MI';
+      }
+
+      function formatDistanceSpoken(meters) {
+        if (!Number.isFinite(meters) || meters < 0) return '';
+        if (state.settings.units === 'metric') {
+          if (meters < 1000) return `${Math.max(50, Math.round(meters / 50) * 50)} meters`;
+          return `${(meters / 1000).toFixed(1)} kilometers`;
+        }
+        const feet = meters * 3.28084;
+        if (feet < 1000) return `${Math.max(100, Math.round(feet / 100) * 100)} feet`;
+        const miles = meters / 1609.344;
+        return miles < 1.15 ? 'one mile' : `${miles.toFixed(1)} miles`;
+      }
+
+      function formatDuration(seconds) {
+        const mins = Math.max(1, Math.round(seconds / 60));
+        if (mins < 60) return `${mins} MIN`;
+        const hrs = Math.floor(mins / 60);
+        const rem = mins % 60;
+        return `${hrs}H ${rem}M`;
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+      }
+
+      // =========================================================================
+      // 4. TTS STREET NAME PRONUNCIATION, NOTIFICATIONS & WAKE LOCK
+      // =========================================================================
+      function normalizeStreetForSpeech(rawText) {
+        if (!rawText) return '';
+        let t = String(rawText).trim();
+        t = t.replace(/\bUS[-\s]?(\d+)\b/gi, 'U.S. Highway $1');
+        t = t.replace(/\bSR[-\s]?(\d+)\b/gi, 'State Road $1');
+        t = t.replace(/\bI[-\s]?(\d+)\b/gi, 'Interstate $1');
+        t = t.replace(/\bFL[-\s]?(\d+)\b/gi, 'Florida Route $1');
+        const dirMap = { 'NE': 'Northeast', 'NW': 'Northwest', 'SE': 'Southeast', 'SW': 'Southwest' };
+        t = t.replace(/\b(NE|NW|SE|SW)\b/g, m => dirMap[m] || m);
+        const suffixMap = {
+          'St': 'Street', 'Ave': 'Avenue', 'Blvd': 'Boulevard', 'Rd': 'Road',
+          'Dr': 'Drive', 'Ln': 'Lane', 'Ct': 'Court', 'Cir': 'Circle',
+          'Pl': 'Place', 'Pkwy': 'Parkway', 'Hwy': 'Highway', 'Trl': 'Trail',
+          'Ter': 'Terrace', 'Expy': 'Expressway', 'Fwy': 'Freeway',
+          'Tpke': 'Turnpike', 'Cswy': 'Causeway'
+        };
+        t = t.replace(/\b(St|Ave|Blvd|Rd|Dr|Ln|Ct|Cir|Pl|Pkwy|Hwy|Trl|Ter|Expy|Fwy|Tpke|Cswy)\.?(?=\b|$)/gi, (m, key) => {
+          const cap = key.charAt(0).toUpperCase() + key.slice(1).toLowerCase();
+          return suffixMap[cap] || m;
+        });
+        return t;
+      }
+
+      function populateVoices() {
+        if (!('speechSynthesis' in window)) return;
+        const select = document.getElementById('set-tts-voice');
+        const voices = window.speechSynthesis.getVoices();
+        if (!voices.length) return;
+        const prev = state.settings.ttsVoiceURI;
+        select.innerHTML = '<option value="">System Default Voice</option>';
+        voices.forEach(v => {
+          const opt = document.createElement('option');
+          opt.value = v.voiceURI;
+          opt.textContent = `${v.name} (${v.lang})`;
+          if (v.voiceURI === prev) opt.selected = true;
+          select.appendChild(opt);
+        });
+      }
+
+      function speakText(text, force) {
+        if (!('speechSynthesis' in window)) {
+          if (force) showToast('TTS not supported in this browser', '#ef4444');
+          return;
+        }
+        if (!state.settings.ttsEnabled && !force) return;
+        const spoken = normalizeStreetForSpeech(text);
+        if (!spoken) return;
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(spoken);
+          utter.rate = Number(state.settings.ttsRate) || 1.0;
+          if (state.settings.ttsVoiceURI) {
+            const match = window.speechSynthesis.getVoices().find(v => v.voiceURI === state.settings.ttsVoiceURI);
+            if (match) utter.voice = match;
+          }
+          window.speechSynthesis.speak(utter);
+        } catch (e) {
+          if (force) showToast('Could not play voice audio', '#ef4444');
+        }
+      }
+
+      async function requestNotificationAccess() {
+        if (!('Notification' in window)) { updateNotifPermLabel(); return false; }
+        if (Notification.permission === 'granted') { updateNotifPermLabel(); return true; }
+        if (Notification.permission !== 'denied') {
+          try {
+            const perm = await Notification.requestPermission();
+            updateNotifPermLabel();
+            return perm === 'granted';
+          } catch (e) { return false; }
+        }
+        updateNotifPermLabel();
+        return false;
+      }
+
+      function updateNotifPermLabel() {
+        const el = document.getElementById('notif-perm-status');
+        if (!el) return;
+        if (!('Notification' in window)) { el.textContent = 'System Alerts: In-App Only'; return; }
+        el.textContent = `Android / Browser Permission: ${Notification.permission.toUpperCase()}`;
+      }
+
+      function showInAppGpsNotif(title, subtitle, distText, iconName) {
+        const banner = document.getElementById('gps-notif-banner');
+        document.getElementById('notif-banner-title').textContent = title;
+        document.getElementById('notif-banner-sub').textContent = subtitle || 'GTA VI GPS Navigation';
+        document.getElementById('notif-banner-dist').textContent = distText || '';
+        document.getElementById('notif-banner-icon').setAttribute('data-lucide', iconName || 'navigation');
+        lucide.createIcons();
+
+        banner.classList.remove('opacity-0', '-translate-y-4');
+        banner.classList.add('opacity-100', 'translate-y-0');
+        if (state.notifBannerTimer) clearTimeout(state.notifBannerTimer);
+        state.notifBannerTimer = setTimeout(() => {
+          banner.classList.remove('opacity-100', 'translate-y-0');
+          banner.classList.add('opacity-0', '-translate-y-4');
+        }, 3500);
+      }
+
+      async function sendGpsTurnNotification(title, body, distText, iconName, force) {
+        if (!state.settings.notifEnabled && !force) return;
+        showInAppGpsNotif(title, body, distText, iconName);
+        if (!('Notification' in window)) return;
+        if (Notification.permission !== 'granted') {
+          if (force) {
+            const ok = await requestNotificationAccess();
+            if (!ok) return;
+          } else {
+            return;
+          }
+        }
+        const notifTitle = distText ? `${distText} — ${title}` : title;
+        const opts = { body: body || 'GTA VI Leonida GPS', tag: 'gta6-gps-nav', renotify: true, silent: false };
+        try {
+          if (state.swReg && typeof state.swReg.showNotification === 'function') {
+            await state.swReg.showNotification(notifTitle, opts);
+          } else {
+            new Notification(notifTitle, opts);
+          }
+        } catch (e) {}
+      }
+
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator)) return;
+        try {
+          if (!state.wakeLock) {
+            state.wakeLock = await navigator.wakeLock.request('screen');
+            state.wakeLock.addEventListener('release', () => { state.wakeLock = null; });
+          }
+        } catch (e) {}
+      }
+
+      function releaseWakeLock() {
+        if (state.wakeLock) {
+          try { state.wakeLock.release(); } catch (e) {}
+          state.wakeLock = null;
+        }
+      }
+
+      // =========================================================================
+      // 5. OFFLINE MODE & MAP TILE DOWNLOADER (CACHE API)
+      // =========================================================================
+      function latLngToTileXY(lat, lng, z) {
+        const n = Math.pow(2, z);
+        const x = Math.floor(((lng + 180) / 360) * n);
+        const rad = (lat * Math.PI) / 180;
+        const y = Math.floor((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n);
+        return { x, y };
+      }
+
+      async function updateOfflineCacheCount() {
+        const el = document.getElementById('offline-cache-count');
+        if (!el) return;
+        if (!('caches' in window)) { el.textContent = 'Unavailable'; return; }
+        try {
+          const cache = await caches.open(OFFLINE_TILE_CACHE);
+          const keys = await cache.keys();
+          el.textContent = `${keys.length} tiles saved`;
+        } catch (e) {
+          el.textContent = '0 tiles saved';
+        }
+      }
+
+      async function downloadOfflineArea() {
+        if (state.downloadingMap) return;
+        if (!navigator.onLine) {
+          showToast('Connect to internet first to download map tiles', 'var(--vice-amber)');
+          return;
+        }
+        if (!('caches' in window)) {
+          showToast('Offline Cache API not supported here', '#ef4444');
+          return;
+        }
+
+        state.downloadingMap = true;
+        const radius = parseInt(document.getElementById('offline-radius-select').value, 10) || 1;
+        const wrap = document.getElementById('offline-progress-wrap');
+        const bar = document.getElementById('offline-progress-bar');
+        const text = document.getElementById('offline-progress-text');
+        const btn = document.getElementById('btn-download-map');
+
+        wrap.classList.remove('hidden');
+        wrap.classList.add('flex');
+        btn.disabled = true;
+
+        const isSat = state.settings.mapStyle === 'satellite';
+        const baseTemplate = isSat ? TILE_URLS.satellite : TILE_URLS.darkBase;
+        const refTemplate = isSat ? TILE_URLS.roads : TILE_URLS.darkLabels;
+        const zooms = radius === 1 ? [14, 15] : [13, 14, 15];
+        const urls = [];
+
+        zooms.forEach(z => {
+          const center = latLngToTileXY(state.userPos.lat, state.userPos.lng, z);
+          const span = z === 15 ? radius + 1 : radius;
+          for (let dx = -span; dx <= span; dx++) {
+            for (let dy = -span; dy <= span; dy++) {
+              const x = center.x + dx;
+              const y = center.y + dy;
+              urls.push(baseTemplate.replace('{z}', z).replace('{y}', y).replace('{x}', x));
+              urls.push(refTemplate.replace('{z}', z).replace('{y}', y).replace('{x}', x));
+            }
+          }
+        });
+
+        try {
+          const cache = await caches.open(OFFLINE_TILE_CACHE);
+          let done = 0;
+          const total = urls.length;
+          // Batch 6 tiles at a time so budget phones stay responsive
+          for (let i = 0; i < total; i += 6) {
+            const chunk = urls.slice(i, i + 6);
+            await Promise.all(chunk.map(async (u) => {
+              try {
+                const res = await fetch(u, { mode: 'cors' });
+                if (res.ok) await cache.put(u, res.clone());
+              } catch (e) {}
+              done++;
+            }));
+            const pct = Math.round((done / total) * 100);
+            bar.style.width = `${pct}%`;
+            text.textContent = `Downloading map tiles: ${done} / ${total} (${pct}%)`;
+          }
+          await updateOfflineCacheCount();
+          showToast(`Offline map ready (${done} tiles cached)`, 'var(--vice-teal)');
+        } catch (e) {
+          showToast('Map download interrupted', '#ef4444');
+        } finally {
+          state.downloadingMap = false;
+          btn.disabled = false;
+          setTimeout(() => {
+            wrap.classList.add('hidden');
+            wrap.classList.remove('flex');
+          }, 1800);
+        }
+      }
+
+      async function clearOfflineMapCache() {
+        if (!('caches' in window)) return;
+        try {
+          await caches.delete(OFFLINE_TILE_CACHE);
+          await updateOfflineCacheCount();
+          showToast('Offline map cache cleared', '#ef4444');
+        } catch (e) {}
+      }
+
+      function updateOnlineStatusUI() {
+        state.isOffline = !navigator.onLine;
+        document.getElementById('offline-badge').classList.toggle('hidden', !state.isOffline);
+        document.getElementById('drawer-offline-note').classList.toggle('hidden', !state.isOffline);
+        if (state.isOffline) {
+          showToast('Offline Mode — Limited features active', 'var(--vice-amber)');
+        }
+      }
+
+      // =========================================================================
+      // 6. MAP INITIALIZATION (Budget-Friendly Canvas Leaflet Dual Sync)
+      // =========================================================================
+      function createPlayerIcon(headingDeg) {
+        return L.divIcon({
+          className: 'gta-player-marker',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+          html: `
+            <div style="transform: rotate(${headingDeg || 0}deg); width: 26px; height: 26px; display:flex; align-items:center; justify-content:center;">
+              <svg width="24" height="24" viewBox="0 0 28 28" fill="none">
+                <polygon points="14,2 25,24 14,19 3,24" fill="#ffffff" stroke="#05070e" stroke-width="2.2" stroke-linejoin="round"/>
+                <polygon points="14,6 20,21 14,17.5 8,21" fill="var(--vice-teal)"/>
+              </svg>
+            </div>
+          `
+        });
+      }
+
+      function createBlipIcon(type) {
+        const cls = type === 'home' ? 'gta-blip-home' : type === 'work' ? 'gta-blip-work' : 'gta-blip-dest';
+        const svg = type === 'home'
+          ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>'
+          : type === 'work'
+          ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'
+          : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg>';
+        return L.divIcon({
+          className: '',
+          iconSize: [26, 26],
+          iconAnchor: [13, 13],
+          html: `<div class="gta-blip ${cls}">${svg}</div>`
+        });
+      }
+
+      function createPoiBlipIcon(catKey) {
+        const meta = POI_CATEGORIES[catKey] || POI_CATEGORIES.food;
+        return L.divIcon({
+          className: '',
+          iconSize: [26, 26],
+          iconAnchor: [13, 13],
+          html: `<div class="gta-poi-blip" style="border-color:${meta.color}; color:${meta.color};"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${meta.svg}</svg></div>`
+        });
+      }
+
+      function initMaps() {
+        mainMap = L.map('main-map', {
+          center: [state.userPos.lat, state.userPos.lng],
+          zoom: 15,
+          zoomControl: false,
+          attributionControl: true,
+          preferCanvas: true
+        });
+
+        miniMap = L.map('minimap-map', {
+          center: [state.userPos.lat, state.userPos.lng],
+          zoom: 16,
+          zoomControl: false,
+          attributionControl: false,
+          dragging: false,
+          scrollWheelZoom: false,
+          doubleClickZoom: false,
+          boxZoom: false,
+          keyboard: false,
+          touchZoom: false,
+          fadeAnimation: false,
+          zoomAnimation: false,
+          preferCanvas: true
+        });
+
+        const tileOpts = { maxZoom: 19, keepBuffer: 1, updateWhenIdle: true };
+        mainLayers = {
+          sat: L.tileLayer(TILE_URLS.satellite, { ...tileOpts, attribution: 'Esri Satellite' }),
+          roads: L.tileLayer(TILE_URLS.roads, { ...tileOpts, opacity: 0.75 }),
+          dark: L.tileLayer(TILE_URLS.darkBase, { ...tileOpts, maxZoom: 16, attribution: 'Esri Dark Canvas' }),
+          darkLabels: L.tileLayer(TILE_URLS.darkLabels, { ...tileOpts, maxZoom: 16 })
+        };
+
+        miniLayers = {
+          sat: L.tileLayer(TILE_URLS.satellite, tileOpts),
+          roads: L.tileLayer(TILE_URLS.roads, { ...tileOpts, opacity: 0.8 }),
+          dark: L.tileLayer(TILE_URLS.darkBase, { ...tileOpts, maxZoom: 16 }),
+          darkLabels: L.tileLayer(TILE_URLS.darkLabels, { ...tileOpts, maxZoom: 16 })
+        };
+
+        applyMapStyle();
+
+        mainPlayerMarker = L.marker([state.userPos.lat, state.userPos.lng], {
+          icon: createPlayerIcon(state.userPos.heading),
+          zIndexOffset: 900
+        }).addTo(mainMap);
+
+        miniPlayerMarker = L.marker([state.userPos.lat, state.userPos.lng], {
+          icon: createPlayerIcon(state.userPos.heading),
+          zIndexOffset: 900
+        }).addTo(miniMap);
+
+        mainMap.on('click', async function (e) {
+          const { lat, lng } = e.latlng;
+          triggerHudActivity();
+          if (state.pickMode === 'home') {
+            exitPickMode();
+            const label = await reverseGeocodeShort(lat, lng);
+            setSavedPlace('home', label, lat, lng);
+            showToast(`Home saved: ${label}`, 'var(--vice-teal)');
+            return;
+          }
+          if (state.pickMode === 'work') {
+            exitPickMode();
+            const label = await reverseGeocodeShort(lat, lng);
+            setSavedPlace('work', label, lat, lng);
+            showToast(`Work saved: ${label}`, 'var(--vice-purple)');
+            return;
+          }
+          if (state.pickMode === 'destination') exitPickMode();
+          const label = await reverseGeocodeShort(lat, lng);
+          setDestination(label, lat, lng, 'waypoint');
+        });
+      }
+
+      function applyMapStyle() {
+        const isSat = state.settings.mapStyle === 'satellite';
+        [ [mainMap, mainLayers], [miniMap, miniLayers] ].forEach(([m, l]) => {
+          Object.values(l).forEach(layer => { if (m.hasLayer(layer)) m.removeLayer(layer); });
+          if (isSat) { l.sat.addTo(m); l.roads.addTo(m); }
+          else { l.dark.addTo(m); l.darkLabels.addTo(m); }
+        });
+        document.getElementById('minimap-mode-tag').textContent = isSat ? 'SAT' : 'DARK';
+      }
+
+      function updatePlayerMarkers(panMain) {
+        const ll = [state.userPos.lat, state.userPos.lng];
+        const icon = createPlayerIcon(state.userPos.heading);
+        mainPlayerMarker.setLatLng(ll).setIcon(icon);
+        miniPlayerMarker.setLatLng(ll).setIcon(icon);
+        miniMap.setView(ll, 16, { animate: !state.settings.liteMode });
+        if (panMain) {
+          mainMap.panTo(ll, { animate: !state.settings.liteMode });
+        }
+        updateHeadingUI();
+      }
+
+      // =========================================================================
+      // 7. QUICK POI SEARCH & GTA 6 PLACE BLIPS (Food, Fast Food, Pizza, Gas, 18+)
+      // =========================================================================
+      function clearPoiMarkers() {
+        mainPoiMarkers.forEach(m => { if (mainMap.hasLayer(m)) mainMap.removeLayer(m); });
+        miniPoiMarkers.forEach(m => { if (miniMap.hasLayer(m)) miniMap.removeLayer(m); });
+        mainPoiMarkers = [];
+        miniPoiMarkers = [];
+        state.activePoiCat = null;
+        document.getElementById('poi-results-card').classList.add('hidden');
+      }
+
+      async function searchNearbyCategory(catKey) {
+        const meta = POI_CATEGORIES[catKey];
+        if (!meta) return;
+        if (!navigator.onLine) {
+          showToast('Offline Mode: Live nearby place search needs internet', 'var(--vice-amber)');
+          return;
+        }
+        clearPoiMarkers();
+        state.activePoiCat = catKey;
+
+        const card = document.getElementById('poi-results-card');
+        const list = document.getElementById('poi-results-list');
+        document.getElementById('poi-results-title').textContent = `NEARBY ${meta.label.toUpperCase()}`;
+        list.innerHTML = '<div class="px-3 py-2 text-xs text-white/60">Scanning nearby GTA 6 places...</div>';
+        card.classList.remove('hidden');
+
+        try {
+          const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(meta.query)}&lat=${state.userPos.lat}&lon=${state.userPos.lng}&limit=10`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('POI search failed');
+          const data = await res.json();
+          const features = (data && data.features) || [];
+
+          const places = features.map(f => {
+            const p = f.properties || {};
+            const c = f.geometry && f.geometry.coordinates;
+            if (!c) return null;
+            const lng = c[0], lat = c[1];
+            const dist = haversineMeters(state.userPos.lat, state.userPos.lng, lat, lng);
+            const name = p.name || meta.label;
+            const addr = [p.street || '', p.city || p.county || ''].filter(Boolean).join(', ');
+            return { name, addr, lat, lng, dist };
+          }).filter(Boolean).sort((a, b) => a.dist - b.dist).slice(0, 6);
+
+          if (!places.length) {
+            list.innerHTML = '<div class="px-3 py-2 text-xs text-white/55">No nearby matches found here. Try searching by name in GPS.</div>';
+            return;
+          }
+
+          list.innerHTML = '';
+          const icon = createPoiBlipIcon(catKey);
+          places.forEach(pl => {
+            // Drop GTA 6 category blip on main map & minimap
+            const m1 = L.marker([pl.lat, pl.lng], { icon, zIndexOffset: 650 })
+              .bindTooltip(`${pl.name} (${formatDistance(pl.dist)})`, { direction: 'top' })
+              .on('click', () => setDestination(pl.name, pl.lat, pl.lng, 'poi'))
+              .addTo(mainMap);
+            const m2 = L.marker([pl.lat, pl.lng], { icon, zIndexOffset: 650 }).addTo(miniMap);
+            mainPoiMarkers.push(m1);
+            miniPoiMarkers.push(m2);
+
+            const row = document.createElement('div');
+            row.className = 'px-3 py-2 hover:bg-white/10 flex items-center justify-between gap-2 transition';
+            row.innerHTML = `
+              <div class="min-w-0 flex-1">
+                <div class="text-xs font-extrabold text-white truncate">${escapeHtml(pl.name)}</div>
+                <div class="text-[10px] text-white/55 truncate">${formatDistance(pl.dist)}${pl.addr ? ' • ' + escapeHtml(pl.addr) : ''}</div>
+              </div>
+              <button class="poi-go-btn px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wider text-white shrink-0" style="background: ${meta.color}; color: ${meta.color === '#00e5c3' || meta.color === '#fbbf24' || meta.color === '#fcd34d' ? '#07080f' : '#ffffff'};">GO</button>
+            `;
+            row.querySelector('.poi-go-btn').addEventListener('click', () => {
+              card.classList.add('hidden');
+              setDestination(pl.name, pl.lat, pl.lng, 'poi');
+            });
+            list.appendChild(row);
+          });
+        } catch (e) {
+          list.innerHTML = '<div class="px-3 py-2 text-xs text-red-300">Could not reach place search right now.</div>';
+        }
+      }
+
+      // =========================================================================
+      // 8. SAVED PLACES (HOME & WORK)
+      // =========================================================================
+      function setSavedPlace(slot, name, lat, lng) {
+        state.savedPlaces[slot] = { name, lat, lng };
+        savePlacesStorage();
+        renderSavedPlacesUI();
+      }
+
+      function clearSavedPlace(slot) {
+        state.savedPlaces[slot] = null;
+        savePlacesStorage();
+        renderSavedPlacesUI();
+        showToast(`${slot.toUpperCase()} cleared`, '#ef4444');
+      }
+
+      function renderSavedPlacesUI() {
+        const home = state.savedPlaces.home;
+        document.getElementById('saved-home-addr').textContent = home ? home.name : 'Not saved yet';
+        document.getElementById('btn-route-home').disabled = !home;
+        document.getElementById('quick-home-label').textContent = home ? 'HOME' : 'SET HOME';
+
+        if (mainHomeMarker) { mainMap.removeLayer(mainHomeMarker); mainHomeMarker = null; }
+        if (miniHomeMarker) { miniMap.removeLayer(miniHomeMarker); miniHomeMarker = null; }
+        if (home) {
+          mainHomeMarker = L.marker([home.lat, home.lng], { icon: createBlipIcon('home'), zIndexOffset: 700 })
+            .bindTooltip(`HOME: ${home.name}`, { direction: 'top' })
+            .addTo(mainMap);
+          miniHomeMarker = L.marker([home.lat, home.lng], { icon: createBlipIcon('home'), zIndexOffset: 700 }).addTo(miniMap);
+        }
+
+        const work = state.savedPlaces.work;
+        document.getElementById('saved-work-addr').textContent = work ? work.name : 'Not saved yet';
+        document.getElementById('btn-route-work').disabled = !work;
+        document.getElementById('quick-work-label').textContent = work ? 'WORK' : 'SET WORK';
+
+        if (mainWorkMarker) { mainMap.removeLayer(mainWorkMarker); mainWorkMarker = null; }
+        if (miniWorkMarker) { miniMap.removeLayer(miniWorkMarker); miniWorkMarker = null; }
+        if (work) {
+          mainWorkMarker = L.marker([work.lat, work.lng], { icon: createBlipIcon('work'), zIndexOffset: 700 })
+            .bindTooltip(`WORK: ${work.name}`, { direction: 'top' })
+            .addTo(mainMap);
+          miniWorkMarker = L.marker([work.lat, work.lng], { icon: createBlipIcon('work'), zIndexOffset: 700 }).addTo(miniMap);
+        }
+      }
+
+      // =========================================================================
+      // 9. GEOCODING (PHOTON) & ROUTING (OSRM + OFFLINE FALLBACK)
+      // =========================================================================
+      async function reverseGeocode(lat, lng) {
+        if (!navigator.onLine) return null;
+        try {
+          const res = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`);
+          if (!res.ok) return null;
+          const data = await res.json();
+          const f = data && data.features && data.features[0];
+          if (!f || !f.properties) return null;
+          const p = f.properties;
+          const street = p.street || p.name || p.locality || '';
+          const city = p.city || p.town || p.village || p.county || '';
+          const district = [city, p.state || ''].filter(Boolean).join(', ');
+          return { street, district };
+        } catch (e) { return null; }
+      }
+
+      async function reverseGeocodeShort(lat, lng) {
+        const res = await reverseGeocode(lat, lng);
+        if (res && res.street) return res.district ? `${res.street}, ${res.district}` : res.street;
+        return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      }
+
+      async function updateCurrentStreetFromPos(lat, lng, announceChange) {
+        if (state.lastGeocodePos && haversineMeters(state.lastGeocodePos.lat, state.lastGeocodePos.lng, lat, lng) < 65) return;
+        state.lastGeocodePos = { lat, lng };
+        const info = await reverseGeocode(lat, lng);
+        if (!info) return;
+        if (info.street && info.street.toUpperCase() !== state.currentStreet) {
+          state.currentStreet = info.street.toUpperCase();
+          document.getElementById('current-street-name').textContent = state.currentStreet;
+          if (announceChange && !state.route) speakText(`Now on ${info.street}`);
+        }
+        if (info.district) {
+          state.currentDistrict = info.district.toUpperCase();
+          document.getElementById('current-district-name').textContent = state.currentDistrict;
+        }
+      }
+
+      async function searchPlaces(query) {
+        const box = document.getElementById('search-results');
+        if (!query || query.trim().length < 2) { box.innerHTML = ''; return; }
+        if (!navigator.onLine) {
+          box.innerHTML = '<div class="text-xs text-amber-300 px-2 py-1">Offline Mode: Use Saved Home/Work or Pick Destination on Map.</div>';
+          return;
+        }
+        box.innerHTML = '<div class="text-xs text-white/50 px-2 py-1">Searching...</div>';
+        try {
+          const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query.trim())}&lat=${state.userPos.lat}&lon=${state.userPos.lng}&limit=5`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('Search failed');
+          const data = await res.json();
+          const features = (data && data.features) || [];
+          if (!features.length) {
+            box.innerHTML = '<div class="text-xs text-white/50 px-2 py-1">No matching locations found.</div>';
+            return;
+          }
+          box.innerHTML = '';
+          features.forEach(f => {
+            const p = f.properties || {};
+            const coords = f.geometry && f.geometry.coordinates;
+            if (!coords) return;
+            const lng = coords[0], lat = coords[1];
+            const title = p.name || p.street || 'Selected Location';
+            const sub = [p.street && p.name ? p.street : '', p.city || p.county || '', p.state || ''].filter(Boolean).join(', ');
+            const fullName = sub ? `${title}, ${sub}` : title;
+
+            const row = document.createElement('div');
+            row.className = 'p-2 rounded bg-white/8 hover:bg-white/15 border border-white/10 flex flex-col gap-1.5 transition';
+            row.innerHTML = `
+              <div class="cursor-pointer result-main">
+                <div class="text-xs font-bold text-white truncate">${escapeHtml(title)}</div>
+                <div class="text-[10px] text-white/55 truncate">${escapeHtml(sub || `${lat.toFixed(4)}, ${lng.toFixed(4)}`)}</div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button class="res-route flex-1 py-1 rounded text-[10px] font-extrabold uppercase tracking-wider text-white" style="background: var(--vice-pink);">ROUTE</button>
+                <button class="res-home px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold uppercase text-white">SAVE HOME</button>
+                <button class="res-work px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold uppercase text-white">SAVE WORK</button>
+              </div>
+            `;
+            row.querySelector('.result-main').addEventListener('click', () => { setDestination(fullName, lat, lng, 'waypoint'); closeDestDrawer(); });
+            row.querySelector('.res-route').addEventListener('click', () => { setDestination(fullName, lat, lng, 'waypoint'); closeDestDrawer(); });
+            row.querySelector('.res-home').addEventListener('click', () => { setSavedPlace('home', fullName, lat, lng); showToast(`Home saved: ${title}`, 'var(--vice-teal)'); });
+            row.querySelector('.res-work').addEventListener('click', () => { setSavedPlace('work', fullName, lat, lng); showToast(`Work saved: ${title}`, 'var(--vice-purple)'); });
+            box.appendChild(row);
+          });
+        } catch (e) {
+          box.innerHTML = '<div class="text-xs text-red-300 px-2 py-1">Search unavailable. Use "Pick Destination on Map".</div>';
+        }
+      }
+
+      async function setDestination(name, lat, lng, type) {
+        stopSimDrive();
+        state.destination = { name, lat, lng, type: type || 'waypoint' };
+        triggerHudActivity();
+
+        if (mainDestMarker) mainMap.removeLayer(mainDestMarker);
+        if (miniDestMarker) miniMap.removeLayer(miniDestMarker);
+        mainDestMarker = L.marker([lat, lng], { icon: createBlipIcon('dest'), zIndexOffset: 800 })
+          .bindTooltip(name, { direction: 'top' })
+          .addTo(mainMap);
+        miniDestMarker = L.marker([lat, lng], { icon: createBlipIcon('dest'), zIndexOffset: 800 }).addTo(miniMap);
+
+        showToast(`Routing to ${name.split(',')[0]}...`, 'var(--vice-pink)');
+        await calculateRoute();
+      }
+
+      function getRouteColorHex() {
+        return getComputedStyle(document.body).getPropertyValue('--route-color').trim() || '#ff2e93';
+      }
+
+      function buildStepInstruction(step) {
+        const m = step.maneuver || {};
+        const type = m.type || 'continue';
+        const mod = m.modifier || '';
+        const street = step.name || '';
+        const onto = street ? ` onto ${street}` : '';
+        if (type === 'depart') return `Head ${mod || 'forward'}${street ? ' on ' + street : ''}`;
+        if (type === 'arrive') return `Arrive at ${state.destination ? state.destination.name.split(',')[0] : 'destination'}`;
+        if (type === 'turn') return `Turn ${mod || 'ahead'}${onto}`;
+        if (type === 'new name' || type === 'continue') return `Continue${street ? ' on ' + street : ''}`;
+        if (type === 'merge') return `Merge ${mod}${onto}`;
+        if (type === 'on ramp' || type === 'off ramp') return `Take ramp ${mod}${onto}`;
+        if (type === 'fork') return `Keep ${mod || 'straight'} at fork${onto}`;
+        if (type === 'roundabout' || type === 'rotary') return `Enter roundabout${m.exit ? ', take exit ' + m.exit : ''}${onto}`;
+        return `${type} ${mod}${onto}`.trim();
+      }
+
+      async function calculateRoute() {
+        if (!state.destination) return;
+        const from = state.userPos;
+        const to = state.destination;
+
+        try {
+          if (!navigator.onLine) throw new Error('Offline');
+          const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=true`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('OSRM error');
+          const data = await res.json();
+          if (!data.routes || !data.routes.length) throw new Error('No route');
+
+          const r = data.routes[0];
+          const coords = r.geometry.coordinates.map(c => [c[1], c[0]]);
+          const rawSteps = (r.legs && r.legs[0] && r.legs[0].steps) || [];
+
+          const steps = rawSteps.map(s => ({
+            instruction: buildStepInstruction(s),
+            street: s.name || '',
+            distance: s.distance || 0,
+            duration: s.duration || 0,
+            maneuverType: (s.maneuver && s.maneuver.type) || 'continue',
+            modifier: (s.maneuver && s.maneuver.modifier) || 'straight',
+            location: (s.maneuver && s.maneuver.location) ? [s.maneuver.location[1], s.maneuver.location[0]] : coords[0],
+            lanes: (s.intersections && s.intersections[0] && s.intersections[0].lanes) || []
+          }));
+
+          state.route = { coords, steps, totalDistM: r.distance, totalDurS: r.duration, currentStepIdx: 0, announcedStepIdx: -1 };
+          drawRouteLines();
+          mainMap.fitBounds(L.latLngBounds(coords), { padding: [85, 85] });
+          renderRouteUI();
+
+          const first = steps[0];
+          const second = steps[1];
+          const spokenSummary = first
+            ? `Route set to ${to.name.split(',')[0]}. ${first.instruction}.${second ? ` Then in ${formatDistanceSpoken(first.distance)}, ${second.instruction}.` : ''}`
+            : `Route set to ${to.name.split(',')[0]}.`;
+          speakText(spokenSummary);
+          state.route.announcedStepIdx = 0;
+          requestWakeLock();
+          if (first) {
+            const nxt = second || first;
+            sendGpsTurnNotification(
+              nxt.instruction,
+              `ETA ${formatDuration(r.duration)} • ${formatDistance(r.distance)} to ${to.name.split(',')[0]}`,
+              formatDistance(first.distance),
+              maneuverIconName(nxt.maneuverType, nxt.modifier)
+            );
+          }
+        } catch (err) {
+          // Offline / Fallback: direct-bearing GPS route
+          const dist = haversineMeters(from.lat, from.lng, to.lat, to.lng);
+          const bearing = computeBearing(from.lat, from.lng, to.lat, to.lng);
+          const dir = headingToCardinal(bearing);
+          const coords = [[from.lat, from.lng], [to.lat, to.lng]];
+          state.route = {
+            coords,
+            steps: [
+              { instruction: `Head ${dir} toward ${to.name.split(',')[0]}`, street: to.name.split(',')[0], distance: dist, duration: dist / 14, maneuverType: 'depart', modifier: 'straight', location: [from.lat, from.lng], lanes: [] },
+              { instruction: `Arrive at ${to.name.split(',')[0]}`, street: to.name.split(',')[0], distance: 0, duration: 0, maneuverType: 'arrive', modifier: 'straight', location: [to.lat, to.lng], lanes: [] }
+            ],
+            totalDistM: dist,
+            totalDurS: dist / 14,
+            currentStepIdx: 0,
+            announcedStepIdx: 0
+          };
+          drawRouteLines();
+          mainMap.fitBounds(L.latLngBounds(coords), { padding: [85, 85] });
+          renderRouteUI();
+          requestWakeLock();
+          speakText(`Offline direct waypoint set to ${to.name.split(',')[0]}, ${formatDistanceSpoken(dist)} ${dir}.`);
+          showToast('Offline direct GPS bearing active', 'var(--vice-amber)');
+        }
+      }
+
+      function drawRouteLines() {
+        clearRouteLinesOnly();
+        if (!state.route || !state.route.coords.length) return;
+        const color = getRouteColorHex();
+        if (!state.settings.liteMode) {
+          mainRouteGlow = L.polyline(state.route.coords, { color, weight: 11, opacity: 0.24, lineCap: 'round', lineJoin: 'round' }).addTo(mainMap);
+          miniRouteGlow = L.polyline(state.route.coords, { color, weight: 9, opacity: 0.28, lineCap: 'round', lineJoin: 'round' }).addTo(miniMap);
+        }
+        mainRouteLine = L.polyline(state.route.coords, { color, weight: 5, opacity: 0.96, lineCap: 'round', lineJoin: 'round' }).addTo(mainMap);
+        miniRouteLine = L.polyline(state.route.coords, { color, weight: 4.5, opacity: 0.98, lineCap: 'round', lineJoin: 'round' }).addTo(miniMap);
+      }
+
+      function clearRouteLinesOnly() {
+        [ [mainMap, mainRouteLine], [mainMap, mainRouteGlow], [miniMap, miniRouteLine], [miniMap, miniRouteGlow] ].forEach(([m, line]) => {
+          if (line && m.hasLayer(line)) m.removeLayer(line);
+        });
+        mainRouteLine = mainRouteGlow = miniRouteLine = miniRouteGlow = null;
+      }
+
+      function clearRoute() {
+        stopSimDrive();
+        state.destination = null;
+        state.route = null;
+        clearRouteLinesOnly();
+        if (mainDestMarker) { mainMap.removeLayer(mainDestMarker); mainDestMarker = null; }
+        if (miniDestMarker) { miniMap.removeLayer(miniDestMarker); miniDestMarker = null; }
+        releaseWakeLock();
+        renderRouteUI();
+        showToast('Route cleared', 'var(--vice-teal)');
+      }
+
+      function maneuverIconName(type, modifier) {
+        if (type === 'arrive') return 'flag';
+        if (type === 'roundabout' || type === 'rotary') return 'refresh-cw';
+        if (modifier && modifier.includes('left')) return modifier.includes('slight') ? 'arrow-up-left' : 'corner-up-left';
+        if (modifier && modifier.includes('right')) return modifier.includes('slight') ? 'arrow-up-right' : 'corner-up-right';
+        if (modifier === 'uturn') return 'undo-2';
+        return 'arrow-up';
+      }
+
+      function syncLiveGpsUiVisibility() {
+        const isLive = !!state.userPos.isLiveGps;
+        // FULLY remove SIM DRIVE & demo buttons when real GPS is receiving data
+        document.getElementById('btn-sim-drive').classList.toggle('hidden', isLive);
+        document.getElementById('mobile-sim-btn').classList.toggle('hidden', isLive);
+      }
+
+      function renderRouteUI() {
+        const banner = document.getElementById('active-route-banner');
+        const idleHint = document.getElementById('idle-route-hint');
+        const distPill = document.getElementById('minimap-dist-pill');
+        const compassWp = document.getElementById('compass-wp-badge');
+        const stepsSection = document.getElementById('route-steps-section');
+        const mobileChip = document.getElementById('mobile-route-chip');
+
+        syncLiveGpsUiVisibility();
+
+        if (!state.route) {
+          banner.classList.add('hidden');
+          idleHint.classList.remove('hidden');
+          distPill.classList.add('hidden');
+          compassWp.classList.add('hidden');
+          stepsSection.classList.add('hidden');
+          stepsSection.classList.remove('flex');
+          mobileChip.classList.add('hidden');
+          scheduleAutoFade();
+          return;
+        }
+
+        document.body.classList.remove('hud-faded');
+        banner.classList.remove('hidden');
+        idleHint.classList.add('hidden');
+        distPill.classList.remove('hidden');
+        compassWp.classList.remove('hidden');
+        stepsSection.classList.remove('hidden');
+        stepsSection.classList.add('flex');
+        mobileChip.classList.remove('hidden');
+
+        const idx = Math.min(state.route.currentStepIdx, state.route.steps.length - 1);
+        const step = state.route.steps[idx];
+        const nextStep = state.route.steps[idx + 1] || step;
+
+        let remDist = 0, remDur = 0;
+        for (let i = idx; i < state.route.steps.length; i++) {
+          remDist += state.route.steps[i].distance;
+          remDur += state.route.steps[i].duration;
+        }
+        const distStr = formatDistance(remDist);
+        document.getElementById('minimap-dist-text').textContent = distStr;
+        document.getElementById('compass-wp-badge').textContent = `WP ${distStr}`;
+        document.getElementById('route-eta').textContent = `${formatDuration(remDur)} (${distStr})`;
+        document.getElementById('turn-distance').textContent = formatDistance(step.distance);
+        document.getElementById('turn-instruction').textContent = nextStep.instruction.toUpperCase();
+        document.getElementById('mobile-turn-text').textContent = `${formatDistance(step.distance)} • ${nextStep.instruction.toUpperCase()}`;
+
+        document.getElementById('turn-icon').setAttribute('data-lucide', maneuverIconName(nextStep.maneuverType, nextStep.modifier));
+
+        const laneContainer = document.getElementById('lane-icons');
+        const lanes = (nextStep.lanes && nextStep.lanes.length)
+          ? nextStep.lanes
+          : [
+              { valid: nextStep.modifier.includes('left'), indications: ['left'] },
+              { valid: !nextStep.modifier.includes('left') && !nextStep.modifier.includes('right'), indications: ['straight'] },
+              { valid: nextStep.modifier.includes('right'), indications: ['right'] }
+            ];
+        laneContainer.innerHTML = lanes.slice(0, 5).map(l => {
+          const ind = (l.indications && l.indications[0]) || 'straight';
+          const ic = ind.includes('left') ? 'arrow-up-left' : ind.includes('right') ? 'arrow-up-right' : 'arrow-up';
+          const style = l.valid
+            ? 'background: var(--route-color); color: #ffffff; border-color: #ffffff;'
+            : 'background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.35); border-color: rgba(255,255,255,0.12);';
+          return `<span class="w-5 h-5 rounded flex items-center justify-center border" style="${style}"><i data-lucide="${ic}" class="w-3 h-3"></i></span>`;
+        }).join('');
+
+        // Samsung "THEN" preview strip & expandable sidebar turns list
+        const thenRow = document.getElementById('then-turn-row');
+        const thenStep = state.route.steps[idx + 2];
+        const sidebarList = document.getElementById('sidebar-turns-list');
+        if (thenStep) {
+          thenRow.classList.remove('hidden');
+          document.getElementById('then-turn-text').textContent = thenStep.instruction.toUpperCase();
+          document.getElementById('then-turn-icon').setAttribute('data-lucide', maneuverIconName(thenStep.maneuverType, thenStep.modifier));
+        } else if (state.route.steps.length > idx + 1) {
+          thenRow.classList.remove('hidden');
+          document.getElementById('then-turn-text').textContent = 'ARRIVE AT DESTINATION';
+          document.getElementById('then-turn-icon').setAttribute('data-lucide', 'flag');
+        } else {
+          thenRow.classList.add('hidden');
+        }
+
+        sidebarList.classList.toggle('hidden', !state.sidebarTurnsOpen);
+        document.getElementById('sidebar-turns-chevron').setAttribute('data-lucide', state.sidebarTurnsOpen ? 'chevron-up' : 'chevron-down');
+        sidebarList.innerHTML = '';
+        state.route.steps.slice(idx + 1, idx + 7).forEach((s) => {
+          const btn = document.createElement('button');
+          btn.className = 'w-full text-left px-3 py-1.5 hover:bg-white/10 flex items-center gap-2 transition';
+          btn.innerHTML = `
+            <i data-lucide="${maneuverIconName(s.maneuverType, s.modifier)}" class="w-3.5 h-3.5 shrink-0" style="color: var(--vice-teal);"></i>
+            <span class="text-[11px] font-semibold text-white/85 truncate flex-1">${escapeHtml(s.instruction)}</span>
+            <span class="text-[10px] font-bold text-white/45 shrink-0">${formatDistance(s.distance)}</span>
+          `;
+          btn.addEventListener('click', () => speakText(s.instruction, true));
+          sidebarList.appendChild(btn);
+        });
+
+        const listEl = document.getElementById('route-steps-list');
+        document.getElementById('route-steps-count').textContent = `${state.route.steps.length} steps`;
+        listEl.innerHTML = '';
+        state.route.steps.forEach((s, i) => {
+          const item = document.createElement('button');
+          const active = i === idx;
+          item.className = `w-full text-left px-2.5 py-1.5 rounded border text-xs flex items-center justify-between gap-2 transition ${active ? 'bg-white/15 border-pink-500/70 text-white' : 'bg-black/35 border-white/10 text-white/75 hover:bg-white/10'}`;
+          item.innerHTML = `
+            <span class="truncate font-semibold">${i + 1}. ${escapeHtml(s.instruction)}</span>
+            <span class="text-[10px] font-bold text-white/50 shrink-0">${formatDistance(s.distance)}</span>
+          `;
+          item.addEventListener('click', () => speakText(s.instruction, true));
+          listEl.appendChild(item);
+        });
+
+        lucide.createIcons();
+      }
+
+      // =========================================================================
+      // 10. LIVE GEOLOCATION (AUTO-REMOVES SIM/DEMO UI) & FALLBACK SIM DRIVE
+      // =========================================================================
+      function startLiveGps() {
+        if (!('geolocation' in navigator)) return;
+        if (state.gpsWatchId !== null) {
+          navigator.geolocation.clearWatch(state.gpsWatchId);
+          state.gpsWatchId = null;
+        }
+        document.getElementById('gps-status-text').textContent = 'LOCKING GPS...';
+        state.gpsWatchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            const { latitude, longitude, heading, speed } = pos.coords;
+            const prev = { lat: state.userPos.lat, lng: state.userPos.lng };
+            const firstLock = !state.userPos.isLiveGps;
+
+            state.userPos.lat = latitude;
+            state.userPos.lng = longitude;
+            state.userPos.isLiveGps = true;
+
+            // Immediately stop any simulation and fully remove SIM/DEMO UI
+            if (state.sim.running) stopSimDrive();
+            syncLiveGpsUiVisibility();
+
+            if (Number.isFinite(heading)) {
+              state.userPos.heading = heading;
+            } else if (haversineMeters(prev.lat, prev.lng, latitude, longitude) > 3) {
+              state.userPos.heading = computeBearing(prev.lat, prev.lng, latitude, longitude);
+            }
+            state.userPos.speedMph = Number.isFinite(speed) && speed >= 0 ? speed * 2.23694 : 0;
+
+            document.getElementById('gps-status-text').textContent = 'LIVE GPS';
+            document.getElementById('gps-status-text').style.color = 'var(--vice-teal)';
+            updateSpeedUI();
+            updatePlayerMarkers(true);
+            updateCurrentStreetFromPos(latitude, longitude, !firstLock);
+            checkRouteStepProgress(latitude, longitude);
+          },
+          () => {
+            if (!state.userPos.isLiveGps) {
+              document.getElementById('gps-status-text').textContent = 'DEMO GPS';
+              document.getElementById('gps-status-text').style.color = 'rgba(255,255,255,0.55)';
+              syncLiveGpsUiVisibility();
+            }
+          },
+          { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+        );
+      }
+
+      function checkRouteStepProgress(lat, lng) {
+        if (!state.route) return;
+        const steps = state.route.steps;
+        const idx = state.route.currentStepIdx;
+        if (idx >= steps.length - 1) return;
+        const nextStep = steps[idx + 1];
+        if (!nextStep || !nextStep.location) return;
+        const d = haversineMeters(lat, lng, nextStep.location[0], nextStep.location[1]);
+        if (d < 45) {
+          state.route.currentStepIdx = idx + 1;
+          if (nextStep.street) {
+            state.currentStreet = nextStep.street.toUpperCase();
+            document.getElementById('current-street-name').textContent = state.currentStreet;
+          }
+          renderRouteUI();
+          if (state.route.announcedStepIdx !== state.route.currentStepIdx) {
+            state.route.announcedStepIdx = state.route.currentStepIdx;
+            const upcoming = steps[state.route.currentStepIdx + 1];
+            if (nextStep.maneuverType === 'arrive') {
+              speakText(nextStep.instruction);
+              sendGpsTurnNotification(nextStep.instruction, 'You have arrived', '0 FT', 'flag');
+            } else if (upcoming) {
+              speakText(`${nextStep.instruction}. Then in ${formatDistanceSpoken(nextStep.distance)}, ${upcoming.instruction}.`);
+              sendGpsTurnNotification(upcoming.instruction, `Now: ${nextStep.instruction}`, formatDistance(nextStep.distance), maneuverIconName(upcoming.maneuverType, upcoming.modifier));
+            } else {
+              speakText(nextStep.instruction);
+              sendGpsTurnNotification(nextStep.instruction, state.currentDistrict, formatDistance(nextStep.distance), maneuverIconName(nextStep.maneuverType, nextStep.modifier));
+            }
+          }
+        }
+      }
+
+      function toggleSimDrive() {
+        if (state.userPos.isLiveGps) return;
+        if (state.sim.running) { stopSimDrive(); return; }
+        if (!state.route || state.route.coords.length < 2) {
+          showToast('Set a destination first to simulate a drive', 'var(--vice-pink)');
+          return;
+        }
+        state.sim.running = true;
+        state.sim.coordIdx = 0;
+        document.getElementById('sim-btn-text').textContent = 'STOP SIM';
+        document.getElementById('mobile-sim-btn').textContent = 'STOP';
+        document.getElementById('gps-status-text').textContent = 'SIM DRIVE';
+        document.getElementById('gps-status-text').style.color = 'var(--vice-pink)';
+
+        const coords = state.route.coords;
+        if (state.sim.timerId) clearInterval(state.sim.timerId);
+        state.sim.timerId = setInterval(() => {
+          if (!state.sim.running || !state.route || state.userPos.isLiveGps) { stopSimDrive(); return; }
+          const i = state.sim.coordIdx;
+          if (i >= coords.length - 1) {
+            state.userPos.speedMph = 0;
+            updateSpeedUI();
+            speakText(`You have arrived at ${state.destination ? state.destination.name.split(',')[0] : 'your destination'}.`);
+            showToast('Arrived at destination!', 'var(--vice-teal)');
+            stopSimDrive();
+            return;
+          }
+          const cur = coords[i];
+          const nxt = coords[i + 1];
+          state.userPos.lat = cur[0];
+          state.userPos.lng = cur[1];
+          state.userPos.heading = computeBearing(cur[0], cur[1], nxt[0], nxt[1]);
+          state.userPos.speedMph = 34 + Math.round(Math.sin(i * 0.4) * 9);
+          updateSpeedUI();
+          updatePlayerMarkers(true);
+          checkRouteStepProgress(cur[0], cur[1]);
+          const jump = Math.max(1, Math.floor(coords.length / 95));
+          state.sim.coordIdx = Math.min(coords.length - 1, i + jump);
+        }, 350);
+      }
+
+      function stopSimDrive() {
+        if (state.sim.timerId) { clearInterval(state.sim.timerId); state.sim.timerId = null; }
+        state.sim.running = false;
+        if (!state.userPos.isLiveGps) {
+          state.userPos.speedMph = 0;
+          updateSpeedUI();
+          document.getElementById('gps-status-text').textContent = 'DEMO GPS';
+        }
+        document.getElementById('sim-btn-text').textContent = 'SIM DRIVE';
+        document.getElementById('mobile-sim-btn').textContent = 'SIM';
+      }
+
+      // =========================================================================
+      // 11. GTA 6 HUD WIDGETS (WANTED STARS, COMPASS, SPEED, SETTINGS)
+      // =========================================================================
+      function renderWantedStars() {
+        const stage = WANTED_STAGES[state.wantedIdx];
+        const container = document.getElementById('wanted-stars-container');
+        container.innerHTML = '';
+
+        for (let i = 0; i < 5; i++) {
+          const active = i < stage.stars;
+          const btn = document.createElement('button');
+          btn.className = 'p-0.5 focus:outline-none';
+          let fill = 'rgba(255,255,255,0.12)', stroke = 'rgba(255,255,255,0.28)', extraCls = '';
+          if (active) {
+            if (stage.state === 'outlined') { fill = 'transparent'; stroke = '#ffffff'; }
+            else if (stage.state === 'gray') { fill = '#94a3b8'; stroke = '#cbd5e1'; }
+            else if (stage.state === 'solid') { fill = '#ffffff'; stroke = '#ffffff'; }
+            else if (stage.state === 'flashing') { fill = '#ffffff'; stroke = '#38bdf8'; extraCls = 'star-flashing'; }
+            else if (stage.state === 'darkred') { fill = '#991b1b'; stroke = '#ef4444'; }
+          }
+          btn.innerHTML = `<svg class="w-4 h-4 sm:w-5 sm:h-5 ${extraCls}" viewBox="0 0 24 24" fill="${fill}" stroke="${stroke}" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+          btn.addEventListener('click', () => {
+            state.wantedIdx = (state.wantedIdx + 1) % WANTED_STAGES.length;
+            renderWantedStars();
+            triggerHudActivity();
+          });
+          container.appendChild(btn);
+        }
+
+        const row = document.getElementById('wanted-state-row');
+        const label = document.getElementById('wanted-state-label');
+        const idBox = document.getElementById('police-id-markers');
+        const frame = document.getElementById('minimap-frame');
+
+        if (stage.stars > 0) {
+          row.classList.remove('hidden');
+          label.textContent = stage.label;
+          const iconMap = { cctv: 'video', car: 'car', silhouette: 'user', clothes: 'shirt' };
+          idBox.innerHTML = stage.ids.map(id => `<span class="w-5 h-5 rounded-full bg-red-600/90 border border-red-300 flex items-center justify-center text-white" title="Police ID: ${id}"><i data-lucide="${iconMap[id] || 'alert-triangle'}" class="w-3 h-3"></i></span>`).join('');
+          frame.classList.add('police-alert');
+          lucide.createIcons();
+        } else {
+          row.classList.add('hidden');
+          frame.classList.remove('police-alert');
+        }
+      }
+
+      function updateSpeedUI() {
+        const isMetric = state.settings.units === 'metric';
+        const val = isMetric ? Math.round(state.userPos.speedMph * 1.60934) : Math.round(state.userPos.speedMph);
+        document.getElementById('speed-val').textContent = String(val);
+        document.getElementById('speed-unit').textContent = isMetric ? 'KM/H' : 'MPH';
+      }
+
+      function updateHeadingUI() {
+        const deg = Math.round(((state.userPos.heading % 360) + 360) % 360);
+        const card = headingToCardinal(deg);
+        document.getElementById('minimap-heading-pill').textContent = `${String(deg).padStart(3, '0')}° ${card}`;
+        const track = document.getElementById('compass-track');
+        track.style.transform = `translateX(${150 - ((deg + 360) * 2.4)}px)`;
+      }
+
+      function buildCompassTrack() {
+        const track = document.getElementById('compass-track');
+        const labels = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+        let html = '';
+        for (let d = -360; d <= 720; d += 15) {
+          const norm = ((d % 360) + 360) % 360;
+          const lbl = labels[norm];
+          const isMajor = norm % 90 === 0;
+          html += `<span style="display:inline-flex; flex-direction:column; align-items:center; width:36px; flex-shrink:0;"><span style="font-size:${isMajor ? '12px' : '10px'}; color:${norm === 0 ? 'var(--vice-pink)' : isMajor ? '#ffffff' : 'rgba(255,255,255,0.5)'}; font-weight:800;">${lbl || '·'}</span></span>`;
+        }
+        track.innerHTML = html;
+      }
+
+      function applySettingsUI() {
+        document.body.setAttribute('data-color-preset', state.settings.colorPreset);
+        document.body.classList.toggle('high-gfx', !state.settings.liteMode);
+
+        const shell = document.getElementById('minimap-shell');
+        const frame = document.getElementById('minimap-frame');
+        const compass = document.getElementById('compass-bar');
+
+        shell.classList.toggle('size-large', state.settings.size === 'large');
+        shell.classList.toggle('tilt-3d', !!state.settings.tilt3d);
+
+        if (state.settings.mode === 'compass') {
+          frame.classList.add('hidden');
+          compass.classList.remove('hidden');
+        } else {
+          frame.classList.remove('hidden');
+          compass.classList.add('hidden');
+        }
+
+        document.getElementById('mode-pill-label').textContent = state.settings.mode.toUpperCase();
+        document.getElementById('tts-icon').setAttribute('data-lucide', state.settings.ttsEnabled ? 'volume-2' : 'volume-x');
+        document.getElementById('tts-icon').style.color = state.settings.ttsEnabled ? 'var(--vice-pink)' : 'rgba(255,255,255,0.4)';
+        document.getElementById('notif-icon').setAttribute('data-lucide', state.settings.notifEnabled ? 'bell' : 'bell-off');
+        document.getElementById('notif-icon').style.color = state.settings.notifEnabled ? 'var(--vice-amber)' : 'rgba(255,255,255,0.4)';
+
+        document.getElementById('set-lite-mode').checked = !!state.settings.liteMode;
+        document.getElementById('set-minimap-mode').value = state.settings.mode;
+        document.getElementById('set-map-style').value = state.settings.mapStyle;
+        document.getElementById('set-color-preset').value = state.settings.colorPreset;
+        document.getElementById('set-minimap-size').value = state.settings.size;
+        document.getElementById('set-tilt-3d').checked = !!state.settings.tilt3d;
+        document.getElementById('set-units').value = state.settings.units;
+        document.getElementById('set-tts-enabled').checked = !!state.settings.ttsEnabled;
+        document.getElementById('set-tts-rate').value = String(state.settings.ttsRate);
+        document.getElementById('tts-rate-val').textContent = Number(state.settings.ttsRate).toFixed(2);
+        document.getElementById('set-notif-enabled').checked = !!state.settings.notifEnabled;
+
+        updateNotifPermLabel();
+        applyMapStyle();
+        updateSpeedUI();
+        if (state.route) { drawRouteLines(); renderRouteUI(); }
+        setTimeout(() => { if (miniMap) miniMap.invalidateSize(); }, 250);
+        scheduleAutoFade();
+        lucide.createIcons();
+      }
+
+      function triggerHudActivity() {
+        document.body.classList.remove('hud-faded');
+        scheduleAutoFade();
+      }
+
+      function scheduleAutoFade() {
+        if (state.fadeTimerId) clearTimeout(state.fadeTimerId);
+        if (state.settings.mode === 'default' && !state.route) {
+          state.fadeTimerId = setTimeout(() => {
+            if (state.settings.mode === 'default' && !state.route) document.body.classList.add('hud-faded');
+          }, 5500);
+        } else {
+          document.body.classList.remove('hud-faded');
+        }
+      }
+
+      // =========================================================================
+      // 12. DRAWERS, MODALS & EVENT LISTENERS
+      // =========================================================================
+      function openDestDrawer() { document.getElementById('dest-drawer').classList.remove('-translate-x-full'); triggerHudActivity(); updateOfflineCacheCount(); }
+      function closeDestDrawer() { document.getElementById('dest-drawer').classList.add('-translate-x-full'); }
+      function openSettingsModal() { document.getElementById('settings-modal').classList.remove('hidden'); triggerHudActivity(); }
+      function closeSettingsModal() { document.getElementById('settings-modal').classList.add('hidden'); }
+
+      function enterPickMode(mode) {
+        state.pickMode = mode;
+        closeDestDrawer();
+        document.body.classList.add('pick-mode-active');
+        document.getElementById('pick-banner-text').textContent = mode === 'home' ? 'Tap anywhere on the map to set HOME' : mode === 'work' ? 'Tap anywhere on the map to set WORK' : 'Tap anywhere on the map to set DESTINATION';
+        document.getElementById('pick-banner').classList.remove('hidden');
+      }
+
+      function exitPickMode() {
+        state.pickMode = null;
+        document.body.classList.remove('pick-mode-active');
+        document.getElementById('pick-banner').classList.add('hidden');
+      }
+
+      function bindEvents() {
+        document.getElementById('btn-open-dest').addEventListener('click', openDestDrawer);
+        document.getElementById('btn-idle-search').addEventListener('click', openDestDrawer);
+        document.getElementById('btn-close-dest').addEventListener('click', closeDestDrawer);
+        document.getElementById('btn-open-settings').addEventListener('click', openSettingsModal);
+        document.getElementById('btn-close-settings').addEventListener('click', closeSettingsModal);
+        document.getElementById('btn-save-settings').addEventListener('click', closeSettingsModal);
+        document.getElementById('cancel-pick-btn').addEventListener('click', exitPickMode);
+
+        // Quick POI Bar
+        document.querySelectorAll('.poi-chip').forEach(btn => {
+          btn.addEventListener('click', () => searchNearbyCategory(btn.getAttribute('data-poi')));
+        });
+        document.getElementById('btn-clear-pois').addEventListener('click', clearPoiMarkers);
+        document.getElementById('btn-toggle-18').addEventListener('click', () => {
+          state.showAdultPois = !state.showAdultPois;
+          document.querySelectorAll('.poi-adult').forEach(el => el.classList.toggle('hidden', !state.showAdultPois));
+          const b = document.getElementById('btn-toggle-18');
+          b.style.background = state.showAdultPois ? 'var(--vice-pink)' : '';
+          b.style.color = state.showAdultPois ? '#ffffff' : '';
+          showToast(state.showAdultPois ? '18+ Bars & Nightlife unlocked' : '18+ Venues hidden', 'var(--vice-pink)');
+        });
+
+        // Offline Map Downloader
+        document.getElementById('btn-download-map').addEventListener('click', downloadOfflineArea);
+        document.getElementById('btn-clear-offline-map').addEventListener('click', clearOfflineMapCache);
+        window.addEventListener('online', updateOnlineStatusUI);
+        window.addEventListener('offline', updateOnlineStatusUI);
+
+        // Quick Home & Work
+        document.getElementById('quick-home-btn').addEventListener('click', () => {
+          if (state.savedPlaces.home) {
+            const h = state.savedPlaces.home;
+            setDestination(`Home (${h.name})`, h.lat, h.lng, 'home');
+          } else { openDestDrawer(); showToast('Save your Home address first', 'var(--vice-teal)'); }
+        });
+        document.getElementById('quick-work-btn').addEventListener('click', () => {
+          if (state.savedPlaces.work) {
+            const w = state.savedPlaces.work;
+            setDestination(`Work (${w.name})`, w.lat, w.lng, 'work');
+          } else { openDestDrawer(); showToast('Save your Work address first', 'var(--vice-purple)'); }
+        });
+
+        // Drawer Home/Work actions
+        document.getElementById('btn-route-home').addEventListener('click', () => { if (!state.savedPlaces.home) return; closeDestDrawer(); setDestination(`Home (${state.savedPlaces.home.name})`, state.savedPlaces.home.lat, state.savedPlaces.home.lng, 'home'); });
+        document.getElementById('btn-home-gps').addEventListener('click', async () => { const label = await reverseGeocodeShort(state.userPos.lat, state.userPos.lng); setSavedPlace('home', label, state.userPos.lat, state.userPos.lng); showToast('Home set to current location', 'var(--vice-teal)'); });
+        document.getElementById('btn-home-pick').addEventListener('click', () => enterPickMode('home'));
+        document.getElementById('btn-home-clear').addEventListener('click', () => clearSavedPlace('home'));
+
+        document.getElementById('btn-route-work').addEventListener('click', () => { if (!state.savedPlaces.work) return; closeDestDrawer(); setDestination(`Work (${state.savedPlaces.work.name})`, state.savedPlaces.work.lat, state.savedPlaces.work.lng, 'work'); });
+        document.getElementById('btn-work-gps').addEventListener('click', async () => { const label = await reverseGeocodeShort(state.userPos.lat, state.userPos.lng); setSavedPlace('work', label, state.userPos.lat, state.userPos.lng); showToast('Work set to current location', 'var(--vice-purple)'); });
+        document.getElementById('btn-work-pick').addEventListener('click', () => enterPickMode('work'));
+        document.getElementById('btn-work-clear').addEventListener('click', () => clearSavedPlace('work'));
+
+        // Search
+        document.getElementById('btn-search-go').addEventListener('click', () => searchPlaces(document.getElementById('search-input').value));
+        document.getElementById('search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchPlaces(e.target.value); });
+        document.getElementById('btn-pick-dest-map').addEventListener('click', () => enterPickMode('destination'));
+
+        // Route controls
+        document.getElementById('btn-sim-drive').addEventListener('click', toggleSimDrive);
+        document.getElementById('mobile-sim-btn').addEventListener('click', toggleSimDrive);
+        document.getElementById('btn-clear-route').addEventListener('click', clearRoute);
+        document.getElementById('btn-speak-turn').addEventListener('click', () => {
+          if (!state.route) return;
+          const idx = Math.min(state.route.currentStepIdx, state.route.steps.length - 1);
+          const nextStep = state.route.steps[idx + 1] || state.route.steps[idx];
+          speakText(`In ${formatDistanceSpoken(state.route.steps[idx].distance)}, ${nextStep.instruction}`, true);
+        });
+        document.getElementById('sidebar-turns-toggle').addEventListener('click', () => { state.sidebarTurnsOpen = !state.sidebarTurnsOpen; renderRouteUI(); });
+
+        // TTS & Notifications
+        document.getElementById('btn-tts-toggle').addEventListener('click', () => {
+          state.settings.ttsEnabled = !state.settings.ttsEnabled;
+          saveSettingsStorage(); applySettingsUI();
+          showToast(state.settings.ttsEnabled ? 'Voice TTS enabled' : 'Voice TTS muted', 'var(--vice-pink)');
+        });
+        document.getElementById('btn-notif-toggle').addEventListener('click', async () => {
+          state.settings.notifEnabled = !state.settings.notifEnabled;
+          saveSettingsStorage(); applySettingsUI();
+          if (state.settings.notifEnabled) { await requestNotificationAccess(); showToast('GPS Turn Notifications enabled', 'var(--vice-amber)'); }
+          else showToast('GPS Turn Notifications muted', 'rgba(255,255,255,0.5)');
+        });
+        document.getElementById('btn-speak-street').addEventListener('click', () => { speakText(`Currently on ${state.currentStreet}, ${state.currentDistrict}`, true); showToast(`Pronouncing: ${state.currentStreet}`, 'var(--vice-teal)'); });
+        document.getElementById('btn-tts-test').addEventListener('click', () => { const val = document.getElementById('tts-test-input').value.trim(); if (val) speakText(val, true); });
+        document.getElementById('btn-test-notif').addEventListener('click', () => { sendGpsTurnNotification('Turn right onto Valkaria Rd', 'Next: Continue 1.2 mi • GTA VI GPS', '400 FT', 'corner-up-right', true); });
+
+        // GPS Locate & Minimap controls
+        document.getElementById('btn-gps-locate').addEventListener('click', () => { startLiveGps(); mainMap.setView([state.userPos.lat, state.userPos.lng], 16, { animate: !state.settings.liteMode }); triggerHudActivity(); });
+        document.getElementById('btn-minimap-expand').addEventListener('click', () => { state.settings.size = state.settings.size === 'large' ? 'default' : 'large'; saveSettingsStorage(); applySettingsUI(); });
+        document.getElementById('btn-hud-peek').addEventListener('click', () => {
+          if (document.body.classList.contains('hud-faded')) triggerHudActivity();
+          else { state.settings.size = state.settings.size === 'large' ? 'default' : 'large'; saveSettingsStorage(); applySettingsUI(); }
+        });
+        document.getElementById('btn-cycle-mode').addEventListener('click', () => {
+          const order = ['classic', 'default', 'compass'];
+          state.settings.mode = order[(order.indexOf(state.settings.mode) + 1) % order.length];
+          saveSettingsStorage(); applySettingsUI();
+          showToast(`HUD Mode: ${state.settings.mode.toUpperCase()}`, 'var(--vice-pink)');
+        });
+
+        // Settings inputs
+        document.getElementById('set-lite-mode').addEventListener('change', (e) => { state.settings.liteMode = e.target.checked; saveSettingsStorage(); applySettingsUI(); });
+        document.getElementById('set-minimap-mode').addEventListener('change', (e) => { state.settings.mode = e.target.value; saveSettingsStorage(); applySettingsUI(); });
+        document.getElementById('set-map-style').addEventListener('change', (e) => { state.settings.mapStyle = e.target.value; saveSettingsStorage(); applySettingsUI(); });
+        document.getElementById('set-color-preset').addEventListener('change', (e) => { state.settings.colorPreset = e.target.value; saveSettingsStorage(); applySettingsUI(); });
+        document.getElementById('set-minimap-size').addEventListener('change', (e) => { state.settings.size = e.target.value; saveSettingsStorage(); applySettingsUI(); });
+        document.getElementById('set-tilt-3d').addEventListener('change', (e) => { state.settings.tilt3d = e.target.checked; saveSettingsStorage(); applySettingsUI(); });
+        document.getElementById('set-units').addEventListener('change', (e) => { state.settings.units = e.target.value; saveSettingsStorage(); applySettingsUI(); });
+        document.getElementById('set-tts-enabled').addEventListener('change', (e) => { state.settings.ttsEnabled = e.target.checked; saveSettingsStorage(); applySettingsUI(); });
+        document.getElementById('set-tts-voice').addEventListener('change', (e) => { state.settings.ttsVoiceURI = e.target.value; saveSettingsStorage(); });
+        document.getElementById('set-tts-rate').addEventListener('input', (e) => { state.settings.ttsRate = parseFloat(e.target.value); document.getElementById('tts-rate-val').textContent = state.settings.ttsRate.toFixed(2); saveSettingsStorage(); });
+        document.getElementById('set-notif-enabled').addEventListener('change', async (e) => { state.settings.notifEnabled = e.target.checked; saveSettingsStorage(); applySettingsUI(); if (state.settings.notifEnabled) await requestNotificationAccess(); });
+
+        window.addEventListener('keydown', (e) => {
+          if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+          if (e.key === 'z' || e.key === 'Z' || e.key === 'ArrowDown') {
+            e.preventDefault(); triggerHudActivity();
+            state.settings.size = state.settings.size === 'large' ? 'default' : 'large';
+            saveSettingsStorage(); applySettingsUI();
+          } else if (e.key === 'Escape') {
+            exitPickMode(); closeDestDrawer(); closeSettingsModal(); clearPoiMarkers();
+          }
+        });
+
+        if ('speechSynthesis' in window) window.speechSynthesis.onvoiceschanged = populateVoices;
+      }
+
+      // =========================================================================
+      // 13. BOOTSTRAP
+      // =========================================================================
+      window.addEventListener('load', () => {
+        loadStorage();
+        buildCompassTrack();
+        initMaps();
+        renderSavedPlacesUI();
+        renderWantedStars();
+        applySettingsUI();
+        updateHeadingUI();
+        updateOnlineStatusUI();
+        updateOfflineCacheCount();
+        populateVoices();
+        bindEvents();
+        lucide.createIcons();
+        startLiveGps();
+        if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+          navigator.serviceWorker.register('./sw.js').then((reg) => {
+            state.swReg = reg;
+          }).catch(() => {});
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
