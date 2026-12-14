@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>GTA VI — Leonida GPS & Minimap HUD</title>
+  <meta name="theme-color" content="#07080f" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -118,12 +121,12 @@
       top: 0;
       left: 0;
       right: 0;
-      height: 28vh;
+      height: 10vh;
       pointer-events: none;
       z-index: 3;
       opacity: 0;
       transition: opacity 0.25s ease;
-      background: linear-gradient(180deg, rgba(8, 10, 22, 0.88) 0%, rgba(25, 14, 42, 0.34) 48%, transparent 100%);
+      background: linear-gradient(180deg, rgba(8, 10, 22, 0.45) 0%, transparent 100%);
     }
 
     .leaflet-container {
@@ -132,11 +135,12 @@
     }
 
     .leaflet-control-attribution {
-      background: rgba(8, 10, 18, 0.72) !important;
-      color: rgba(255, 255, 255, 0.45) !important;
-      font-size: 9px !important;
-      padding: 1px 5px !important;
+      background: rgba(8, 10, 18, 0.45) !important;
+      color: rgba(255, 255, 255, 0.32) !important;
+      font-size: 8px !important;
+      padding: 0 4px !important;
       border-top-left-radius: 4px;
+      opacity: 0.55;
     }
     .leaflet-control-attribution a {
       color: rgba(255, 255, 255, 0.6) !important;
@@ -591,7 +595,7 @@
     </div>
 
     <!-- Idle Waypoint Prompt -->
-    <div id="idle-route-hint" class="pointer-events-auto hidden md:flex justify-center">
+    <div id="idle-route-hint" class="hidden">
       <button id="btn-idle-search" class="hud-glass px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest text-white/75 hover:text-white hover:bg-white/15 transition flex items-center gap-1.5">
         <span class="w-1.5 h-1.5 rounded-full" style="background: var(--vice-pink);"></span>
         <span>Tap Map or Search to Set Waypoint</span>
@@ -948,6 +952,15 @@
           <input id="set-show-status-hud" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
         </div>
 
+        <!-- Show/Hide Quick POI Bar -->
+        <div class="flex items-center justify-between p-2.5 rounded-md bg-white/5 border border-white/10">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">Show Quick Places Bar</div>
+            <div class="text-[11px] text-white/55">Hide the Food, Gas &amp; Coffee bar for a cleaner map</div>
+          </div>
+          <input id="set-show-poi-bar" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
+        </div>
+
 
         <!-- Reset Draggable HUD Positions -->
         <div class="flex items-center justify-between gap-3">
@@ -1266,6 +1279,7 @@
           rainSfx: true,
           showWanted: false,
           showStatusHud: true,
+          showPoiBar: true,
           autoReroute: true,
           focusDrive: false,
           driveLock: false,
@@ -1862,7 +1876,6 @@
           if (isSat) {
             l.sat.addTo(m);
             l.roads.addTo(m);
-            if (l.places) l.places.addTo(m);
           } else {
             l.dark.addTo(m);
             l.darkLabels.addTo(m);
@@ -3111,7 +3124,9 @@
         document.getElementById('set-speed-chime').checked = !!state.settings.speedChime;
 
         document.getElementById('widget-wanted').classList.toggle('hidden', focus || !state.settings.showWanted);
-        document.getElementById('poi-quick-bar').classList.toggle('hidden', focus);
+        const showPoiCb = document.getElementById('set-show-poi-bar');
+        if (showPoiCb) showPoiCb.checked = state.settings.showPoiBar !== false;
+        document.getElementById('poi-quick-bar').classList.toggle('hidden', focus || state.settings.showPoiBar === false);
         const hideStatusHud = focus || state.settings.showStatusHud === false;
         const barsEl = document.getElementById('hud-status-bars');
         const bankEl = document.getElementById('hud-bank-balance');
@@ -3183,7 +3198,7 @@
           northBadge.style.transform = `translateX(-50%) rotate(${rotZ}deg)`;
         }
         if (hazeEl) {
-          hazeEl.style.opacity = is3D ? String(Math.min(1, angle / 42)) : '0';
+          hazeEl.style.opacity = is3D ? String(Math.min(0.45, angle / 80)) : '0';
         }
         document.getElementById('view-dim-label').textContent = is3D ? '3D' : '2D';
         document.getElementById('tilt-deg-label').textContent = `${angle}°`;
@@ -3612,6 +3627,11 @@
           saveSettingsStorage();
           applySettingsUI();
         });
+        document.getElementById('set-show-poi-bar').addEventListener('change', (e) => {
+          state.settings.showPoiBar = e.target.checked;
+          saveSettingsStorage();
+          applySettingsUI();
+        });
         document.getElementById('set-auto-reroute').addEventListener('change', (e) => { state.settings.autoReroute = e.target.checked; saveSettingsStorage(); });
         document.getElementById('set-focus-drive').addEventListener('change', (e) => {
           state.settings.focusDrive = e.target.checked;
@@ -3746,6 +3766,11 @@
         fetchLiveWeather(state.userPos.lat, state.userPos.lng, true);
         showSafetySplashIfNeeded();
         startLiveGps();
+        if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+          navigator.serviceWorker.register('./sw.js').then((reg) => {
+            state.swReg = reg;
+          }).catch(() => {});
+        }
       });
     })();
   </script>
