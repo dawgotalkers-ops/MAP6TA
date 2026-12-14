@@ -283,12 +283,49 @@
     #minimap-map .leaflet-control-container {
       display: none;
     }
+
+    /* Draggable HUD Widgets (Wanted Bar & Speedometer) */
+    .hud-draggable {
+      touch-action: none;
+      cursor: grab;
+    }
+    .hud-draggable.dragging {
+      cursor: grabbing;
+      z-index: 45 !important;
+      outline: 1.5px dashed var(--vice-teal);
+      outline-offset: 2px;
+    }
+
+    /* Classic US-style Speed Limit Sign */
+    .speed-limit-sign {
+      background: #f8fafc;
+      color: #090b12;
+      border: 2px solid #090b12;
+      box-shadow: 0 0 0 1.5px #f8fafc, 0 2px 6px rgba(0, 0, 0, 0.55);
+      border-radius: 5px;
+      width: 38px;
+      min-height: 44px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      padding: 2px 1px;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .speed-limit-sign.speeding {
+      border-color: #ef4444;
+      box-shadow: 0 0 0 2px #ef4444;
+      color: #dc2626;
+    }
   </style>
 </head>
 <body data-color-preset="default">
 
   <!-- Full-Screen Interactive Map -->
   <div id="main-map"></div>
+  <!-- 6-Star Full-Map Red Lockdown Tint -->
+  <div id="six-star-lockdown-overlay" class="hidden fixed inset-0 pointer-events-none z-[4]" style="background: rgba(220, 38, 38, 0.28); box-shadow: inset 0 0 90px rgba(220, 38, 38, 0.72);"></div>
 
   <!-- Pick-On-Map Banner -->
   <div id="pick-banner" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg hud-glass border-2 flex items-center gap-3" style="border-color: var(--vice-pink);">
@@ -507,20 +544,36 @@
     </div>
   </div>
 
-  <!-- TOP-RIGHT HUD: GTA 6 Wanted Stars, Police ID Markers, Speedometer & Controls -->
-  <div id="hud-top-right" class="hud-fadeable fixed top-3 right-3 sm:top-4 sm:right-4 z-30 flex flex-col items-end gap-2">
-    <!-- Wanted Stars & Police ID Markers -->
+  <!-- MOVABLE WIDGET 1: GTA 6 Wanted Stars & Police ID Markers -->
+  <div id="widget-wanted" class="hud-fadeable hud-draggable fixed top-3 right-3 sm:top-4 sm:right-4 z-30">
     <div class="hud-glass rounded-md px-2.5 py-1.5 flex flex-col items-end gap-1">
-      <div class="flex items-center gap-0.5" id="wanted-stars-container" title="Click to cycle GTA 6 Wanted Level & Pursuit State"></div>
+      <div class="flex items-center gap-1.5">
+        <span class="drag-handle text-white/35 hover:text-white/75 flex items-center" title="Drag to move Wanted Bar">
+          <i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i>
+        </span>
+        <div class="flex items-center gap-0.5" id="wanted-stars-container" title="Click stars to cycle Wanted Level • Drag grip to move"></div>
+      </div>
       <div id="wanted-state-row" class="hidden flex items-center gap-1.5">
         <span id="wanted-state-label" class="text-[9px] font-extrabold uppercase tracking-widest text-red-400">ACTIVE PURSUIT</span>
+        <span id="wanted-timer-label" class="px-1.5 py-0.5 rounded bg-red-600/30 border border-red-400/50 text-[9px] font-black tracking-wider text-white">0:15</span>
         <div id="police-id-markers" class="flex items-center gap-1"></div>
       </div>
     </div>
+  </div>
 
-    <!-- Speedometer + GPS + TTS + Notif Quick Controls -->
-    <div class="hud-glass rounded-md px-2.5 py-2 flex items-center gap-2.5">
-      <div class="text-right">
+  <!-- MOVABLE WIDGET 2: Speed Limit Sign, 0 MPH Speedometer & Quick Controls -->
+  <div id="widget-speed" class="hud-fadeable hud-draggable fixed top-[62px] right-3 sm:top-[68px] sm:right-4 z-30">
+    <div class="hud-glass rounded-md px-2.5 py-2 flex items-center gap-2">
+      <span class="drag-handle text-white/35 hover:text-white/75 flex items-center" title="Drag to move Speedometer">
+        <i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i>
+      </span>
+      <!-- Speed Limit Indicator Sign (click to cycle limit for testing) -->
+      <button id="speed-limit-btn" type="button" title="Road Speed Limit (Tap to adjust)" class="speed-limit-sign shrink-0">
+        <span class="text-[6px] font-black tracking-tighter uppercase">SPEED</span>
+        <span class="text-[6px] font-black tracking-tighter uppercase">LIMIT</span>
+        <span id="speed-limit-val" class="text-[15px] font-black tracking-tight mt-0.5">45</span>
+      </button>
+      <div class="text-right min-w-[54px]">
         <div class="flex items-baseline justify-end gap-1">
           <span id="speed-val" class="text-xl sm:text-2xl font-black leading-none tracking-tight text-white">0</span>
           <span id="speed-unit" class="text-[10px] font-extrabold uppercase tracking-widest" style="color: var(--vice-teal);">MPH</span>
@@ -783,6 +836,24 @@
           <input id="set-lite-mode" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
         </div>
 
+        <!-- Speeding Wanted Stars Effect -->
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">Speeding Wanted Stars</div>
+            <div class="text-[11px] text-white/55">Going over the speed limit adds stars for effect</div>
+          </div>
+          <input id="set-speed-wanted" type="checkbox" checked class="w-4 h-4 accent-pink-500 cursor-pointer" />
+        </div>
+
+        <!-- Reset Draggable HUD Positions -->
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white uppercase text-xs tracking-wider">HUD Widget Positions</div>
+            <div class="text-[11px] text-white/55">Drag Wanted Bar & Speedometer anywhere</div>
+          </div>
+          <button id="btn-reset-hud-pos" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-bold uppercase tracking-wider text-white transition">Reset Layout</button>
+        </div>
+
         <!-- Minimap Mode -->
         <div class="flex items-center justify-between gap-3">
           <div>
@@ -920,6 +991,7 @@
       const STORAGE_KEY_PLACES = 'gta6_minimap_saved_places_v1';
       const STORAGE_KEY_SETTINGS = 'gta6_minimap_settings_v1';
       const OFFLINE_TILE_CACHE = 'gta6-offline-tiles-v1';
+      const STORAGE_KEY_HUD_POS = 'gta6_minimap_hud_pos_v1';
 
       const TILE_URLS = {
         satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -939,12 +1011,13 @@
       };
 
       const WANTED_STAGES = [
-        { stars: 0, state: 'clear', label: 'CLEAR', ids: [] },
-        { stars: 1, state: 'outlined', label: 'INVESTIGATING', ids: ['cctv'] },
-        { stars: 2, state: 'gray', label: 'SEARCHING AREA', ids: ['cctv', 'silhouette'] },
-        { stars: 3, state: 'solid', label: 'ACTIVE PURSUIT', ids: ['car', 'silhouette', 'clothes'] },
-        { stars: 4, state: 'flashing', label: 'EVADING POLICE', ids: ['cctv', 'car', 'silhouette'] },
-        { stars: 5, state: 'darkred', label: 'HIGH ALERT ZONE', ids: ['cctv', 'car', 'clothes', 'silhouette'] }
+        { stars: 0, state: 'clear', label: 'CLEAR', ids: [], radiusM: 0, escapeSec: 0 },
+        { stars: 1, state: 'outlined', label: 'INVESTIGATING', ids: ['cctv'], radiusM: 350, escapeSec: 15 },
+        { stars: 2, state: 'gray', label: 'SEARCHING AREA', ids: ['cctv', 'silhouette'], radiusM: 650, escapeSec: 25 },
+        { stars: 3, state: 'solid', label: 'ACTIVE PURSUIT', ids: ['car', 'silhouette', 'clothes'], radiusM: 1100, escapeSec: 40 },
+        { stars: 4, state: 'solid', label: 'HEAVY PURSUIT', ids: ['cctv', 'car', 'silhouette'], radiusM: 1800, escapeSec: 60 },
+        { stars: 5, state: 'darkred', label: 'HIGH ALERT ZONE', ids: ['cctv', 'car', 'clothes', 'silhouette'], radiusM: 3000, escapeSec: 90 },
+        { stars: 6, state: 'lockdown', label: 'LOCKDOWN • NO ESCAPE', ids: ['cctv', 'car', 'clothes', 'silhouette'], radiusM: 800000, escapeSec: -1 }
       ];
 
       const state = {
@@ -973,8 +1046,21 @@
           ttsRate: 1.0,
           ttsVoiceURI: '',
           notifEnabled: true,
-          liteMode: true
+          liteMode: true,
+          speedingWanted: true
         },
+        speedLimitMph: 45,
+        lastSpeedLimitPos: null,
+        lastSpeedLimitFetchAt: 0,
+        speedWantedActive: false,
+        speedCooldownTimer: null,
+        pursuit: {
+          center: null,       // { lat, lng }
+          remainingSec: 0,
+          evading: false,
+          timerId: null
+        },
+        hudPositions: {},
         showAdultPois: false,
         activePoiCat: null,
         sidebarTurnsOpen: false,
@@ -1000,6 +1086,7 @@
       let mainRouteLine = null, miniRouteLine = null;
       let mainRouteGlow = null, miniRouteGlow = null;
       let mainPoiMarkers = [], miniPoiMarkers = [];
+      let mainSearchCircle = null, miniSearchCircle = null;
 
       // =========================================================================
       // 2. SAFE STORAGE
@@ -1032,6 +1119,20 @@
 
       function saveSettingsStorage() {
         try { localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(state.settings)); } catch (e) {}
+      }
+
+      function loadHudPositions() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_HUD_POS);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') state.hudPositions = parsed;
+          }
+        } catch (e) {}
+      }
+
+      function saveHudPositions() {
+        try { localStorage.setItem(STORAGE_KEY_HUD_POS, JSON.stringify(state.hudPositions)); } catch (e) {}
       }
 
       // =========================================================================
@@ -2041,6 +2142,7 @@
             updateSpeedUI();
             updatePlayerMarkers(true);
             updateCurrentStreetFromPos(latitude, longitude, !firstLock);
+            fetchRoadSpeedLimit(latitude, longitude);
             checkRouteStepProgress(latitude, longitude);
           },
           () => {
@@ -2142,43 +2244,176 @@
       // =========================================================================
       // 11. GTA 6 HUD WIDGETS (WANTED STARS, COMPASS, SPEED, SETTINGS)
       // =========================================================================
+      function formatCountdown(sec) {
+        const s = Math.max(0, Math.ceil(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${m}:${String(r).padStart(2, '0')}`;
+      }
+
+      function clearSearchZoneCircles() {
+        if (mainSearchCircle && mainMap && mainMap.hasLayer(mainSearchCircle)) mainMap.removeLayer(mainSearchCircle);
+        if (miniSearchCircle && miniMap && miniMap.hasLayer(miniSearchCircle)) miniMap.removeLayer(miniSearchCircle);
+        mainSearchCircle = null;
+        miniSearchCircle = null;
+        const overlay = document.getElementById('six-star-lockdown-overlay');
+        if (overlay) overlay.classList.add('hidden');
+      }
+
+      function drawSearchZoneCircles() {
+        clearSearchZoneCircles();
+        const stage = WANTED_STAGES[state.wantedIdx];
+        if (!stage || stage.stars === 0 || !state.pursuit.center) return;
+
+        const isSix = stage.stars === 6;
+        const overlay = document.getElementById('six-star-lockdown-overlay');
+        if (overlay) overlay.classList.toggle('hidden', !isSix);
+
+        const opts = {
+          radius: stage.radiusM,
+          color: '#ef4444',
+          weight: isSix ? 3 : 2.5,
+          dashArray: isSix ? null : '8 6',
+          fillColor: '#dc2626',
+          fillOpacity: isSix ? 0.28 : 0.20,
+          interactive: false
+        };
+        const ll = [state.pursuit.center.lat, state.pursuit.center.lng];
+        if (mainMap) mainSearchCircle = L.circle(ll, opts).addTo(mainMap);
+        if (miniMap) miniSearchCircle = L.circle(ll, { ...opts, weight: 2, fillOpacity: isSix ? 0.34 : 0.24 }).addTo(miniMap);
+      }
+
+      function setWantedLevel(stars, fromSpeeding) {
+        const next = Math.max(0, Math.min(6, stars));
+        state.wantedIdx = next;
+        if (!fromSpeeding) state.speedWantedActive = false;
+
+        if (next === 0) {
+          state.pursuit.center = null;
+          state.pursuit.remainingSec = 0;
+          state.pursuit.evading = false;
+          if (state.pursuit.timerId) { clearInterval(state.pursuit.timerId); state.pursuit.timerId = null; }
+          clearSearchZoneCircles();
+        } else {
+          const stage = WANTED_STAGES[next];
+          state.pursuit.center = { lat: state.userPos.lat, lng: state.userPos.lng };
+          state.pursuit.remainingSec = stage.escapeSec;
+          state.pursuit.evading = false;
+          drawSearchZoneCircles();
+          ensurePursuitLoop();
+          if (next === 6) {
+            showToast('6 STARS — TOTAL LOCKDOWN • ESCAPE IMPOSSIBLE', '#ef4444');
+          }
+        }
+        renderWantedStars();
+        triggerHudActivity();
+      }
+
+      function ensurePursuitLoop() {
+        if (state.pursuit.timerId) return;
+        state.pursuit.timerId = setInterval(() => {
+          if (state.wantedIdx === 0) {
+            clearInterval(state.pursuit.timerId);
+            state.pursuit.timerId = null;
+            return;
+          }
+          const stage = WANTED_STAGES[state.wantedIdx];
+          // 6 Stars: escape is impossible — whole map stays red lockdown
+          if (stage.stars === 6) {
+            state.pursuit.evading = false;
+            updateWantedTimerUI();
+            return;
+          }
+          if (!state.pursuit.center) return;
+          const distFromCenter = haversineMeters(
+            state.userPos.lat, state.userPos.lng,
+            state.pursuit.center.lat, state.pursuit.center.lng
+          );
+          const outsideZone = distFromCenter > stage.radiusM;
+          const stillSpeeding = state.settings.speedingWanted && (state.userPos.speedMph - state.speedLimitMph >= 1);
+
+          if (outsideZone && !stillSpeeding) {
+            if (!state.pursuit.evading) {
+              state.pursuit.evading = true;
+              renderWantedStars();
+            }
+            state.pursuit.remainingSec -= 1;
+            if (state.pursuit.remainingSec <= 0) {
+              setWantedLevel(0, false);
+              showToast('Escaped police search zone — Wanted cleared!', 'var(--vice-teal)');
+              return;
+            }
+          } else {
+            // Inside search zone or still speeding: reset cooldown clock
+            if (state.pursuit.evading) {
+              state.pursuit.evading = false;
+              renderWantedStars();
+            }
+            state.pursuit.remainingSec = stage.escapeSec;
+          }
+          updateWantedTimerUI();
+        }, 1000);
+      }
+
+      function updateWantedTimerUI() {
+        const timerEl = document.getElementById('wanted-timer-label');
+        const labelEl = document.getElementById('wanted-state-label');
+        if (!timerEl || !labelEl) return;
+        const stage = WANTED_STAGES[state.wantedIdx];
+        if (!stage || stage.stars === 0) return;
+
+        if (stage.stars === 6) {
+          labelEl.textContent = 'LOCKDOWN';
+          timerEl.textContent = 'NO ESCAPE';
+          timerEl.style.background = 'rgba(220, 38, 38, 0.75)';
+          return;
+        }
+        if (state.pursuit.evading) {
+          labelEl.textContent = 'EVADING';
+          timerEl.textContent = formatCountdown(state.pursuit.remainingSec);
+          timerEl.style.background = 'rgba(56, 189, 248, 0.35)';
+        } else {
+          labelEl.textContent = stage.label;
+          timerEl.textContent = formatCountdown(state.pursuit.remainingSec);
+          timerEl.style.background = 'rgba(220, 38, 38, 0.35)';
+        }
+      }
+
       function renderWantedStars() {
         const stage = WANTED_STAGES[state.wantedIdx];
         const container = document.getElementById('wanted-stars-container');
         container.innerHTML = '';
 
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 6; i++) {
           const active = i < stage.stars;
           const btn = document.createElement('button');
           btn.className = 'p-0.5 focus:outline-none';
           let fill = 'rgba(255,255,255,0.12)', stroke = 'rgba(255,255,255,0.28)', extraCls = '';
           if (active) {
-            if (stage.state === 'outlined') { fill = 'transparent'; stroke = '#ffffff'; }
+            if (state.pursuit.evading) { fill = '#ffffff'; stroke = '#38bdf8'; extraCls = 'star-flashing'; }
+            else if (stage.state === 'outlined') { fill = 'transparent'; stroke = '#ffffff'; }
             else if (stage.state === 'gray') { fill = '#94a3b8'; stroke = '#cbd5e1'; }
             else if (stage.state === 'solid') { fill = '#ffffff'; stroke = '#ffffff'; }
-            else if (stage.state === 'flashing') { fill = '#ffffff'; stroke = '#38bdf8'; extraCls = 'star-flashing'; }
             else if (stage.state === 'darkred') { fill = '#991b1b'; stroke = '#ef4444'; }
+            else if (stage.state === 'lockdown') { fill = '#ef4444'; stroke = '#ffffff'; extraCls = 'star-flashing'; }
           }
-          btn.innerHTML = `<svg class="w-4 h-4 sm:w-5 sm:h-5 ${extraCls}" viewBox="0 0 24 24" fill="${fill}" stroke="${stroke}" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+          btn.innerHTML = `<svg class="w-4 h-4 sm:w-[18px] sm:h-[18px] ${extraCls}" viewBox="0 0 24 24" fill="${fill}" stroke="${stroke}" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
           btn.addEventListener('click', () => {
-            state.wantedIdx = (state.wantedIdx + 1) % WANTED_STAGES.length;
-            renderWantedStars();
-            triggerHudActivity();
+            setWantedLevel((state.wantedIdx + 1) % WANTED_STAGES.length, false);
           });
           container.appendChild(btn);
         }
 
         const row = document.getElementById('wanted-state-row');
-        const label = document.getElementById('wanted-state-label');
         const idBox = document.getElementById('police-id-markers');
         const frame = document.getElementById('minimap-frame');
 
         if (stage.stars > 0) {
           row.classList.remove('hidden');
-          label.textContent = stage.label;
           const iconMap = { cctv: 'video', car: 'car', silhouette: 'user', clothes: 'shirt' };
           idBox.innerHTML = stage.ids.map(id => `<span class="w-5 h-5 rounded-full bg-red-600/90 border border-red-300 flex items-center justify-center text-white" title="Police ID: ${id}"><i data-lucide="${iconMap[id] || 'alert-triangle'}" class="w-3 h-3"></i></span>`).join('');
           frame.classList.add('police-alert');
+          updateWantedTimerUI();
           lucide.createIcons();
         } else {
           row.classList.add('hidden');
@@ -2189,8 +2424,138 @@
       function updateSpeedUI() {
         const isMetric = state.settings.units === 'metric';
         const val = isMetric ? Math.round(state.userPos.speedMph * 1.60934) : Math.round(state.userPos.speedMph);
+        const limitDisp = isMetric ? Math.round((state.speedLimitMph * 1.60934) / 5) * 5 : Math.round(state.speedLimitMph);
         document.getElementById('speed-val').textContent = String(val);
         document.getElementById('speed-unit').textContent = isMetric ? 'KM/H' : 'MPH';
+        document.getElementById('speed-limit-val').textContent = String(limitDisp);
+
+        const overMph = state.userPos.speedMph - state.speedLimitMph;
+        const sign = document.getElementById('speed-limit-btn');
+        const speedEl = document.getElementById('speed-val');
+        const isSpeeding = overMph >= 1;
+        sign.classList.toggle('speeding', isSpeeding);
+        speedEl.style.color = isSpeeding ? '#f87171' : '#ffffff';
+
+        // Speeding adds GTA 6 Wanted Stars for effect (triggers at +1 MPH over limit, up to 6 stars)
+        if (state.settings.speedingWanted && isSpeeding) {
+          let targetStars = 1;
+          if (overMph >= 45) targetStars = 6;
+          else if (overMph >= 35) targetStars = 5;
+          else if (overMph >= 25) targetStars = 4;
+          else if (overMph >= 15) targetStars = 3;
+          else if (overMph >= 8) targetStars = 2;
+
+          state.speedWantedActive = true;
+          if (targetStars > state.wantedIdx) {
+            setWantedLevel(targetStars, true);
+          } else if (state.wantedIdx > 0 && state.wantedIdx < 6) {
+            // Still speeding re-centers search zone and resets escape timer
+            state.pursuit.center = { lat: state.userPos.lat, lng: state.userPos.lng };
+            state.pursuit.remainingSec = WANTED_STAGES[state.wantedIdx].escapeSec;
+            state.pursuit.evading = false;
+            drawSearchZoneCircles();
+            updateWantedTimerUI();
+          }
+        }
+      }
+
+      async function fetchRoadSpeedLimit(lat, lng) {
+        if (!navigator.onLine) return;
+        const now = Date.now();
+        if (now - state.lastSpeedLimitFetchAt < 20000) return;
+        if (state.lastSpeedLimitPos && haversineMeters(state.lastSpeedLimitPos.lat, state.lastSpeedLimitPos.lng, lat, lng) < 120) return;
+        state.lastSpeedLimitFetchAt = now;
+        state.lastSpeedLimitPos = { lat, lng };
+        try {
+          const q = `[out:json][timeout:6];way(around:45,${lat},${lng})["maxspeed"];out tags 1;`;
+          const res = await fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q));
+          if (!res.ok) return;
+          const data = await res.json();
+          const tags = data && data.elements && data.elements[0] && data.elements[0].tags;
+          if (!tags || !tags.maxspeed) return;
+          const raw = String(tags.maxspeed).toLowerCase();
+          const num = parseFloat(raw);
+          if (!Number.isFinite(num) || num <= 0) return;
+          state.speedLimitMph = raw.includes('mph') ? Math.round(num) : Math.round(num * 0.621371);
+          updateSpeedUI();
+        } catch (e) {}
+      }
+
+      function makeWidgetDraggable(elId) {
+        const el = document.getElementById(elId);
+        if (!el) return;
+
+        // Restore saved position if present
+        const saved = state.hudPositions[elId];
+        if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+          el.style.right = 'auto';
+          el.style.bottom = 'auto';
+          el.style.left = Math.max(4, Math.min(window.innerWidth - 80, saved.left)) + 'px';
+          el.style.top = Math.max(4, Math.min(window.innerHeight - 50, saved.top)) + 'px';
+        }
+
+        let startX = 0, startY = 0, origLeft = 0, origTop = 0, moved = false, dragging = false;
+
+        el.addEventListener('pointerdown', (e) => {
+          // Allow clicking interactive buttons inside without hijacking unless dragging
+          const isButton = e.target.closest('button');
+          const isGrip = e.target.closest('.drag-handle');
+          if (isButton && !isGrip) return;
+          dragging = true;
+          moved = false;
+          const rect = el.getBoundingClientRect();
+          startX = e.clientX;
+          startY = e.clientY;
+          origLeft = rect.left;
+          origTop = rect.top;
+          el.classList.add('dragging');
+          try { el.setPointerCapture(e.pointerId); } catch (err) {}
+        });
+
+        el.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          const dx = e.clientX - startX;
+          const dy = e.clientY - startY;
+          if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+          if (!moved) return;
+          const maxL = Math.max(4, window.innerWidth - el.offsetWidth - 4);
+          const maxT = Math.max(4, window.innerHeight - el.offsetHeight - 4);
+          const nextL = Math.max(4, Math.min(maxL, origLeft + dx));
+          const nextT = Math.max(4, Math.min(maxT, origTop + dy));
+          el.style.right = 'auto';
+          el.style.bottom = 'auto';
+          el.style.left = nextL + 'px';
+          el.style.top = nextT + 'px';
+        });
+
+        const endDrag = (e) => {
+          if (!dragging) return;
+          dragging = false;
+          el.classList.remove('dragging');
+          try { el.releasePointerCapture(e.pointerId); } catch (err) {}
+          if (moved) {
+            const rect = el.getBoundingClientRect();
+            state.hudPositions[elId] = { left: Math.round(rect.left), top: Math.round(rect.top) };
+            saveHudPositions();
+          }
+        };
+
+        el.addEventListener('pointerup', endDrag);
+        el.addEventListener('pointercancel', endDrag);
+      }
+
+      function resetHudWidgetPositions() {
+        state.hudPositions = {};
+        saveHudPositions();
+        ['widget-wanted', 'widget-speed'].forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.style.left = '';
+          el.style.top = '';
+          el.style.right = '';
+          el.style.bottom = '';
+        });
+        showToast('HUD positions reset', 'var(--vice-teal)');
       }
 
       function updateHeadingUI() {
@@ -2240,6 +2605,7 @@
         document.getElementById('notif-icon').style.color = state.settings.notifEnabled ? 'var(--vice-amber)' : 'rgba(255,255,255,0.4)';
 
         document.getElementById('set-lite-mode').checked = !!state.settings.liteMode;
+        document.getElementById('set-speed-wanted').checked = !!state.settings.speedingWanted;
         document.getElementById('set-minimap-mode').value = state.settings.mode;
         document.getElementById('set-map-style').value = state.settings.mapStyle;
         document.getElementById('set-color-preset').value = state.settings.colorPreset;
@@ -2401,6 +2767,15 @@
 
         // Settings inputs
         document.getElementById('set-lite-mode').addEventListener('change', (e) => { state.settings.liteMode = e.target.checked; saveSettingsStorage(); applySettingsUI(); });
+        document.getElementById('set-speed-wanted').addEventListener('change', (e) => { state.settings.speedingWanted = e.target.checked; saveSettingsStorage(); if (!e.target.checked && state.speedWantedActive) { setWantedLevel(0, false); } });
+        document.getElementById('btn-reset-hud-pos').addEventListener('click', resetHudWidgetPositions);
+        document.getElementById('speed-limit-btn').addEventListener('click', () => {
+          const limits = [25, 35, 45, 55, 65, 70];
+          const curIdx = limits.indexOf(state.speedLimitMph);
+          state.speedLimitMph = limits[(curIdx + 1) % limits.length];
+          updateSpeedUI();
+          showToast(`Speed limit set to ${document.getElementById('speed-limit-val').textContent} ${document.getElementById('speed-unit').textContent}`, 'var(--vice-teal)');
+        });
         document.getElementById('set-minimap-mode').addEventListener('change', (e) => { state.settings.mode = e.target.value; saveSettingsStorage(); applySettingsUI(); });
         document.getElementById('set-map-style').addEventListener('change', (e) => { state.settings.mapStyle = e.target.value; saveSettingsStorage(); applySettingsUI(); });
         document.getElementById('set-color-preset').addEventListener('change', (e) => { state.settings.colorPreset = e.target.value; saveSettingsStorage(); applySettingsUI(); });
@@ -2431,6 +2806,7 @@
       // =========================================================================
       window.addEventListener('load', () => {
         loadStorage();
+        loadHudPositions();
         buildCompassTrack();
         initMaps();
         renderSavedPlacesUI();
@@ -2441,6 +2817,8 @@
         updateOfflineCacheCount();
         populateVoices();
         bindEvents();
+        makeWidgetDraggable('widget-wanted');
+        makeWidgetDraggable('widget-speed');
         lucide.createIcons();
         startLiveGps();
         if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
